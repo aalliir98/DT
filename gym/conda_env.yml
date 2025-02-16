@@ -1,4 +1,4 @@
-name: decision-transformer-gym
+name: decision_transformer-gym
 channels:
 - pytorch
 dependencies:

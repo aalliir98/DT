@@ -1,35 +1,40 @@
-import numpy as np
+import random
+
 import torch
 import torch.nn as nn
-
 import transformers
-
-from decision_transformer.models.model import TrajectoryModel
-from decision_transformer.models.trajectory_gpt2 import GPT2Model
+import torch.nn.functional as F
+from ..models.model import TrajectoryModel
+from ..models.trajectory_gpt2 import GPT2Model
 
 
 class DecisionTransformer(TrajectoryModel):
-
     """
-    This model uses GPT to model (Return_1, state_1, action_1, Return_2, state_2, ...)
+    This model uses GPT to model sequences of generations in the PSO algorithm.
+    The input is a sequence of past generations (solutions), and the output is the predicted next generation.
     """
 
     def __init__(
             self,
             state_dim,
-            act_dim,
+            max_states_per_nfe,
             hidden_size,
+            n_head,
             max_length=None,
             max_ep_len=4096,
-            action_tanh=True,
             **kwargs
     ):
-        super().__init__(state_dim, act_dim, max_length=max_length)
+        # self.flattened_dim = state_dim  # Compute flattened input size
+        self.flattened_dim = max_states_per_nfe * state_dim  # Compute flattened input size
+        super().__init__(state_dim, act_dim=0, max_length=max_length)  # No actions, hence act_dim=0
 
+        self.state_dim = state_dim
         self.hidden_size = hidden_size
         config = transformers.GPT2Config(
             vocab_size=1,  # doesn't matter -- we don't use the vocab
             n_embd=hidden_size,
+            n_ctx=max_length,
+            n_head=n_head,
             **kwargs
         )
 
@@ -39,102 +44,175 @@ class DecisionTransformer(TrajectoryModel):
 
         self.embed_timestep = nn.Embedding(max_ep_len, hidden_size)
         self.embed_return = torch.nn.Linear(1, hidden_size)
-        self.embed_state = torch.nn.Linear(self.state_dim, hidden_size)
-        self.embed_action = torch.nn.Linear(self.act_dim, hidden_size)
+        self.embed_state = torch.nn.Linear(self.flattened_dim, hidden_size)  # Adjusted for flattened dimension
 
         self.embed_ln = nn.LayerNorm(hidden_size)
 
-        # note: we don't predict states or returns for the paper
-        self.predict_state = torch.nn.Linear(hidden_size, self.state_dim)
-        self.predict_action = nn.Sequential(
-            *([nn.Linear(hidden_size, self.act_dim)] + ([nn.Tanh()] if action_tanh else []))
-        )
+        # Predict next state and return (since no actions)
+        self.predict_state = torch.nn.Linear(hidden_size, self.flattened_dim)  # Output matches flattened state size
         self.predict_return = torch.nn.Linear(hidden_size, 1)
 
-    def forward(self, states, actions, rewards, returns_to_go, timesteps, attention_mask=None):
+    def forward(self, states, rewards=None, returns_to_go=None, timesteps=None, attention_mask=None, temperature=1.0,
+                top_k=50, top_p=0.9):
+        """
+        Forward pass:
+        - states: Input sequence of generations with shape (batch_size, seq_length, max_states_per_nfe, state_dim).
+        - rewards: Rewards corresponding to the sequence.
+        - returns_to_go: Future rewards (returns to go).
+        - timesteps: Timesteps for positional encoding.
+        """
 
-        batch_size, seq_length = states.shape[0], states.shape[1]
-
+        # Flatten states: merge `max_states_per_nfe` and `state_dim` dimensions
+        batch_size, seq_length, max_states_per_nfe, state_dim = states.shape
+        # Use reshape instead of view
+        states = states.reshape(batch_size, seq_length,
+                                self.flattened_dim)  # Shape: (batch_size, seq_length, flattened_dim)
         if attention_mask is None:
-            # attention mask for GPT: 1 if can be attended to, 0 if not
-            attention_mask = torch.ones((batch_size, seq_length), dtype=torch.long)
+            # Attention mask for GPT: 1 if it can be attended to, 0 if not
+            attention_mask = torch.ones((batch_size, seq_length), dtype=torch.long, device=states.device)
 
-        # embed each modality with a different head
-        state_embeddings = self.embed_state(states)
-        action_embeddings = self.embed_action(actions)
-        returns_embeddings = self.embed_return(returns_to_go)
-        time_embeddings = self.embed_timestep(timesteps)
+        # Project state embeddings to match hidden_size
+        state_embeddings = self.embed_state(states)  # Shape: (batch_size, seq_length, hidden_size)
+        returns_embeddings = self.embed_return(
+            returns_to_go.unsqueeze(-1))  # Shape: (batch_size, seq_length, hidden_size)
+        time_embeddings = self.embed_timestep(timesteps)  # Shape: (batch_size, seq_length, hidden_size)
 
-        # time embeddings are treated similar to positional embeddings
+        # Add time embeddings to state and returns embeddings
         state_embeddings = state_embeddings + time_embeddings
-        action_embeddings = action_embeddings + time_embeddings
         returns_embeddings = returns_embeddings + time_embeddings
 
-        # this makes the sequence look like (R_1, s_1, a_1, R_2, s_2, a_2, ...)
-        # which works nice in an autoregressive sense since states predict actions
-        stacked_inputs = torch.stack(
-            (returns_embeddings, state_embeddings, action_embeddings), dim=1
-        ).permute(0, 2, 1, 3).reshape(batch_size, 3*seq_length, self.hidden_size)
+        # Stack inputs
+        stacked_inputs = torch.cat([returns_embeddings, state_embeddings],
+                                   dim=1)  # Concatenate along the sequence length
         stacked_inputs = self.embed_ln(stacked_inputs)
 
-        # to make the attention mask fit the stacked inputs, have to stack it as well
-        stacked_attention_mask = torch.stack(
-            (attention_mask, attention_mask, attention_mask), dim=1
-        ).permute(0, 2, 1).reshape(batch_size, 3*seq_length)
+        # Adjust attention mask for the stacked inputs
+        stacked_attention_mask = torch.cat([attention_mask, attention_mask], dim=1)
 
-        # we feed in the input embeddings (not word indices as in NLP) to the model
+        # Feed the input embeddings to the GPT2 model
         transformer_outputs = self.transformer(
             inputs_embeds=stacked_inputs,
             attention_mask=stacked_attention_mask,
         )
-        x = transformer_outputs['last_hidden_state']
+        x = transformer_outputs['last_hidden_state']  # Shape: (batch_size, seq_length * 2, hidden_size)
 
-        # reshape x so that the second dimension corresponds to the original
-        # returns (0), states (1), or actions (2); i.e. x[:,1,t] is the token for s_t
-        x = x.reshape(batch_size, seq_length, 3, self.hidden_size).permute(0, 2, 1, 3)
+        # Separate outputs for states and returns
+        x_returns, x_states = torch.chunk(x, 2, dim=1)
 
-        # get predictions
-        return_preds = self.predict_return(x[:,2])  # predict next return given state and action
-        state_preds = self.predict_state(x[:,2])    # predict next state given state and action
-        action_preds = self.predict_action(x[:,1])  # predict next action given state
+        # Compute mean over sequence length for states and rewards
+        x_states = x_states[:, :1, :]  # Shape: (batch_size, 1, hidden_size)
+        x_returns = x_returns[:, :1, :]  # Shape: (batch_size, 1, hidden_size)
 
-        return state_preds, action_preds, return_preds
+        # Predict next state and return
+        state_preds = self.predict_state(x_states)
 
-    def get_action(self, states, actions, rewards, returns_to_go, timesteps, **kwargs):
-        # we don't care about the past rewards in this model
+        return_preds = self.predict_return(x_returns)
 
-        states = states.reshape(1, -1, self.state_dim)
-        actions = actions.reshape(1, -1, self.act_dim)
-        returns_to_go = returns_to_go.reshape(1, -1, 1)
-        timesteps = timesteps.reshape(1, -1)
+        return state_preds, return_preds
 
-        if self.max_length is not None:
-            states = states[:,-self.max_length:]
-            actions = actions[:,-self.max_length:]
-            returns_to_go = returns_to_go[:,-self.max_length:]
-            timesteps = timesteps[:,-self.max_length:]
 
-            # pad all tokens to sequence length
-            attention_mask = torch.cat([torch.zeros(self.max_length-states.shape[1]), torch.ones(states.shape[1])])
-            attention_mask = attention_mask.to(dtype=torch.long, device=states.device).reshape(1, -1)
-            states = torch.cat(
-                [torch.zeros((states.shape[0], self.max_length-states.shape[1], self.state_dim), device=states.device), states],
-                dim=1).to(dtype=torch.float32)
-            actions = torch.cat(
-                [torch.zeros((actions.shape[0], self.max_length - actions.shape[1], self.act_dim),
-                             device=actions.device), actions],
-                dim=1).to(dtype=torch.float32)
-            returns_to_go = torch.cat(
-                [torch.zeros((returns_to_go.shape[0], self.max_length-returns_to_go.shape[1], 1), device=returns_to_go.device), returns_to_go],
-                dim=1).to(dtype=torch.float32)
-            timesteps = torch.cat(
-                [torch.zeros((timesteps.shape[0], self.max_length-timesteps.shape[1]), device=timesteps.device), timesteps],
-                dim=1
-            ).to(dtype=torch.long)
-        else:
-            attention_mask = None
 
-        _, action_preds, return_preds = self.forward(
-            states, actions, None, returns_to_go, timesteps, attention_mask=attention_mask, **kwargs)
+        # Flatten states: merge `max_states_per_nfe` and `state_dim` dimensions
+        # batch_size, seq_length, state_dim = states.shape
+        # states = states.reshape(batch_size, seq_length, self.flattened_dim)
+        #
+        # if attention_mask is None:
+        #     # Attention mask for GPT: 1 if it can be attended to, 0 if not
+        #     attention_mask = torch.ones((batch_size, seq_length), dtype=torch.long, device=states.device)
+        #
+        # # Project state embeddings to match hidden_size
+        # state_embeddings = self.embed_state(states)
+        # returns_embeddings = self.embed_return(returns_to_go.unsqueeze(-1))
+        # time_embeddings = self.embed_timestep(timesteps)
+        #
+        # # Add time embeddings to state and returns embeddings
+        # state_embeddings = state_embeddings + time_embeddings
+        # returns_embeddings = returns_embeddings + time_embeddings
+        #
+        # # Stack inputs
+        # stacked_inputs = torch.cat([returns_embeddings, state_embeddings], dim=1)
+        # stacked_inputs = self.embed_ln(stacked_inputs)
+        #
+        # # Adjust attention mask for the stacked inputs
+        # stacked_attention_mask = torch.cat([attention_mask, attention_mask], dim=1)
+        #
+        # # Feed the input embeddings to the GPT2 model
+        # transformer_outputs = self.transformer(
+        #     inputs_embeds=stacked_inputs,
+        #     attention_mask=stacked_attention_mask,
+        # )
+        # logits = transformer_outputs['last_hidden_state']  # Shape: (batch_size, seq_length * 2, hidden_size)
+        #
+        # # Apply temperature scaling, top-k, and top-p sampling to logits
+        # # logits = self.apply_sampling(logits, temperature, top_k, top_p)
+        # # logits = self.sample_with_softmax(logits, temperature=10)
+        # # Separate outputs for states and returns
+        # x_returns, x_states = torch.chunk(logits, 2, dim=1)
+        #
+        # # Compute mean over sequence length for states and rewards
+        # # inx = random.randint(0, 98)
+        # x_states = x_states[:, :1, :]  # Shape: (batch_size, 1, hidden_size)
+        # x_returns = x_returns[:, :1, :]  # Shape: (batch_size, 1, hidden_size)
+        #
+        # # Predict next state and return
+        # state_preds = self.predict_state(x_states)
+        # return_preds = self.predict_return(x_returns)
+        #
+        # return state_preds, return_preds
 
-        return action_preds[0,-1]
+    # def apply_sampling(self, logits, temperature=1.0, top_k=50, top_p=0.5):
+    #     """
+    #     Apply temperature scaling, top-k and top-p sampling to logits.
+    #     """
+    #     # Apply temperature scaling
+    #     logits = logits / temperature
+    #
+    #     # Apply top-k sampling
+    #     if top_k > 0:
+    #         # Get the top-k logits and their indices
+    #         top_k_logits, top_k_indices = torch.topk(logits, top_k, dim=-1)
+    #
+    #         # Create a mask that keeps only the top-k logits, masking the others
+    #         top_k_mask = torch.full_like(logits, -float('Inf'))  # Shape: same as logits
+    #         top_k_mask.scatter_(-1, top_k_indices, top_k_logits)  # Place the top-k logits into the mask
+    #
+    #         logits = top_k_mask  # Apply the top-k mask to logits
+    #
+    #     # Apply top-p sampling (Nucleus sampling)
+    #     if top_p < 1.0:
+    #         sorted_logits, sorted_indices = torch.sort(logits, descending=True, dim=-1)
+    #         cumulative_probs = torch.cumsum(torch.nn.functional.softmax(sorted_logits, dim=-1), dim=-1)
+    #
+    #         # Mask logits that go beyond the cumulative probability threshold p
+    #         sorted_logits[cumulative_probs > top_p] = -float('Inf')
+    #
+    #         # Gather back the logits to the original order
+    #         logits = torch.gather(sorted_logits, -1, sorted_indices)
+    #
+    #     return logits
+    #
+    # def sample_with_softmax(self, logits, temperature=1.0):
+    #     # Apply temperature scaling
+    #     logits = logits / temperature
+    #
+    #     # Convert logits to probabilities using softmax
+    #     probs = F.softmax(logits, dim=-1)
+    #
+    #     # If logits are of shape [batch_size, seq_length, vocab_size], we need to sample for each token
+    #     # Ensure that probs has the shape [batch_size, seq_length, vocab_size]
+    #
+    #     # If we want to sample over the vocab (across the batch), we need to reshape probs to be 2D
+    #     if probs.dim() == 3:  # [batch_size, seq_length, vocab_size]
+    #         batch_size, seq_length, vocab_size = probs.shape
+    #         probs = probs.view(-1, vocab_size)  # Flatten to [batch_size * seq_length, vocab_size]
+    #
+    #         # Sample from each row (sequence element), one sample per sequence element in the batch
+    #         sampled_token = torch.multinomial(probs, num_samples=1)  # Shape: [batch_size * seq_length, 1]
+    #
+    #         # Reshape back to the original batch and sequence shape
+    #         sampled_token = sampled_token.view(batch_size, seq_length)  # Shape: [batch_size, seq_length]
+    #     else:
+    #         # In case logits are already [batch_size, vocab_size], we just sample once
+    #         sampled_token = torch.multinomial(probs, num_samples=1)  # Shape: [batch_size, 1]
+    #
+    #     return sampled_token

@@ -1,308 +1,495 @@
-import gym
-import numpy as np
-import torch
-import wandb
-
 import argparse
+import os
 import pickle
 import random
-import sys
+import zipfile
 
-from decision_transformer.evaluation.evaluate_episodes import evaluate_episode, evaluate_episode_rtg
+import numpy as np
+import pandas as pd
+import torch
+from sklearn.model_selection import train_test_split
+
 from decision_transformer.models.decision_transformer import DecisionTransformer
-from decision_transformer.models.mlp_bc import MLPBCModel
-from decision_transformer.training.act_trainer import ActTrainer
 from decision_transformer.training.seq_trainer import SequenceTrainer
+from decision_transformer.training.trainer import Trainer
+from data.Create_dateset import create_test_trajectories
+from decision_transformer.test.test import test
+from data.generating_data.generate import generate_data
 
 
-def discount_cumsum(x, gamma):
-    discount_cumsum = np.zeros_like(x)
-    discount_cumsum[-1] = x[-1]
-    for t in reversed(range(x.shape[0]-1)):
-        discount_cumsum[t] = x[t] + gamma * discount_cumsum[t+1]
-    return discount_cumsum
+# random.seed(42)  # For Python's random module
+# np.random.seed(42)  # For NumPy
 
 
-def experiment(
-        exp_prefix,
-        variant,
-):
-    device = variant.get('device', 'cuda')
-    log_to_wandb = variant.get('log_to_wandb', False)
+def detect_columns(data):
+    """
+    Detects state and fitness columns from the dataset.
 
-    env_name, dataset = variant['env'], variant['dataset']
-    model_type = variant['model_type']
-    group_name = f'{exp_prefix}-{env_name}-{dataset}'
-    exp_prefix = f'{group_name}-{random.randint(int(1e5), int(1e6) - 1)}'
+    Args:
+        data (pd.DataFrame): The dataset.
 
-    if env_name == 'hopper':
-        env = gym.make('Hopper-v3')
-        max_ep_len = 1000
-        env_targets = [3600, 1800]  # evaluation conditioning targets
-        scale = 1000.  # normalization for rewards/returns
-    elif env_name == 'halfcheetah':
-        env = gym.make('HalfCheetah-v3')
-        max_ep_len = 1000
-        env_targets = [12000, 6000]
-        scale = 1000.
-    elif env_name == 'walker2d':
-        env = gym.make('Walker2d-v3')
-        max_ep_len = 1000
-        env_targets = [5000, 2500]
-        scale = 1000.
-    elif env_name == 'reacher2d':
-        from decision_transformer.envs.reacher_2d import Reacher2dEnv
-        env = Reacher2dEnv()
-        max_ep_len = 100
-        env_targets = [76, 40]
-        scale = 10.
-    else:
-        raise NotImplementedError
+    Returns:
+        tuple: (state_columns, fitness_column)
+    """
+    # Detect state columns (e.g., columns with "Variable" in their name)
+    state_columns = [col for col in data.columns if "Variable" in col]
 
-    if model_type == 'bc':
-        env_targets = env_targets[:1]  # since BC ignores target, no need for different evaluations
+    # Detect fitness column (assume it's named "Fitness")
+    fitness_column = "Fitness" if "Fitness" in data.columns else None
 
-    state_dim = env.observation_space.shape[0]
-    act_dim = env.action_space.shape[0]
+    if not fitness_column:
+        raise ValueError("Fitness column not found in the dataset.")
 
-    # load dataset
-    dataset_path = f'data/{env_name}-{dataset}-v2.pkl'
-    with open(dataset_path, 'rb') as f:
-        trajectories = pickle.load(f)
+    return state_columns, fitness_column
 
-    # save all path information into separate lists
-    mode = variant.get('mode', 'normal')
-    states, traj_lens, returns = [], [], []
-    for path in trajectories:
-        if mode == 'delayed':  # delayed: all rewards moved to end of trajectory
-            path['rewards'][-1] = path['rewards'].sum()
-            path['rewards'][:-1] = 0.
-        states.append(path['observations'])
-        traj_lens.append(len(path['observations']))
-        returns.append(path['rewards'].sum())
-    traj_lens, returns = np.array(traj_lens), np.array(returns)
 
-    # used for input normalization
-    states = np.concatenate(states, axis=0)
-    state_mean, state_std = np.mean(states, axis=0), np.std(states, axis=0) + 1e-6
+# -----------------------------------------------
 
-    num_timesteps = sum(traj_lens)
 
-    print('=' * 50)
-    print(f'Starting new experiment: {env_name} {dataset}')
-    print(f'{len(traj_lens)} trajectories, {num_timesteps} timesteps found')
-    print(f'Average return: {np.mean(returns):.2f}, std: {np.std(returns):.2f}')
-    print(f'Max return: {np.max(returns):.2f}, min: {np.min(returns):.2f}')
-    print('=' * 50)
+def compute_rtg_seq(r_seq, optimal_reward):
+    """
+    Computes the returns-to-go (rtg_seq) by subtracting the last cell from the reward sequence.
 
-    K = variant['K']
-    batch_size = variant['batch_size']
-    num_eval_episodes = variant['num_eval_episodes']
-    pct_traj = variant.get('pct_traj', 1.)
+    Args:
+        r_seq (torch.Tensor): Tensor of rewards representing a sequence.
+        optimal_reward (torch.Tensor): Optimal reward to subtract from.
 
-    # only train on top pct_traj trajectories (for %BC experiment)
-    num_timesteps = max(int(pct_traj*num_timesteps), 1)
-    sorted_inds = np.argsort(returns)  # lowest to highest
-    num_trajectories = 1
-    timesteps = traj_lens[sorted_inds[-1]]
-    ind = len(trajectories) - 2
-    while ind >= 0 and timesteps + traj_lens[sorted_inds[ind]] <= num_timesteps:
-        timesteps += traj_lens[sorted_inds[ind]]
-        num_trajectories += 1
-        ind -= 1
-    sorted_inds = sorted_inds[-num_trajectories:]
+    Returns:
+        torch.Tensor: Computed returns-to-go sequence.
+    """
+    rtg_seq = optimal_reward[0][-1] - r_seq
+    return rtg_seq
 
-    # used to reweight sampling so we sample according to timesteps instead of trajectories
-    p_sample = traj_lens[sorted_inds] / sum(traj_lens[sorted_inds])
 
-    def get_batch(batch_size=256, max_len=K):
-        batch_inds = np.random.choice(
-            np.arange(num_trajectories),
-            size=batch_size,
-            replace=True,
-            p=p_sample,  # reweights so we sample according to timesteps
+# def calculate_mean_std_per_file(data, state_columns, fitness_column, device):
+#     """
+#     Calculates mean and standard deviation for a single CSV file.
+#
+#     Args:
+#         data (pd.DataFrame): The dataset.
+#         state_columns (list): List of state variable columns.
+#         fitness_column (str): Column name for fitness.
+#         device (torch.device): Device to use for computations.
+#
+#     Returns:
+#         tuple: (state_mean, state_std, fitness_mean, fitness_std)
+#     """
+#     # Convert state and fitness columns to tensors
+#     state_tensor = torch.tensor(data[state_columns].to_numpy(), dtype=torch.float32, device=device)
+#     fitness_tensor = torch.tensor(data[fitness_column].to_numpy(), dtype=torch.float32, device=device)
+#
+#     # Calculate mean and standard deviation
+#     state_mean = state_tensor.mean().item()
+#     state_std = state_tensor.std().item()
+#     fitness_mean = fitness_tensor.mean().item()
+#     fitness_std = fitness_tensor.std().item()
+#
+#     return state_mean, state_std, fitness_mean, fitness_std
+#
+#
+# def extract_trajectories_from_multiple_zips(zip_folder, max_states_per_nfe=10, device='cuda'):
+#     """
+#     Extracts trajectories from multiple ZIP files in a folder with Gaussian normalization per CSV file.
+#
+#     Args:
+#         zip_folder (str): Path to the folder containing ZIP files.
+#         max_states_per_nfe (int): Max number of states per NFE.
+#         device (torch.device): Device to use for computations.
+#
+#     Returns:
+#         list: List of trajectories extracted from ZIP files.
+#     """
+#     trajectories = []
+#
+#     for zip_file_name in os.listdir(zip_folder):
+#         if not zip_file_name.endswith('.zip'):
+#             continue
+#
+#         zip_path = os.path.join(zip_folder, zip_file_name)
+#         print(f"Processing {zip_file_name}")
+#
+#         with zipfile.ZipFile(zip_path, 'r') as zip_file:
+#             for file_name in zip_file.namelist():
+#                 if not file_name.endswith('.csv'):
+#                     continue
+#                 if len(trajectories) > 5:
+#                     break
+#                 with zip_file.open(file_name) as csv_file:
+#                     data = pd.read_csv(csv_file)
+#
+#                     # Detect state and fitness columns
+#                     state_columns, fitness_column = detect_columns(data)
+#
+#                     # Calculate mean and standard deviation for this file
+#                     state_mean, state_std, fitness_mean, fitness_std = calculate_mean_std_per_file(
+#                         data, state_columns, fitness_column, device
+#                     )
+#
+#                     # Normalize the main data
+#                     data = normalize_data_gaussian(
+#                         data,
+#                         state_columns,
+#                         fitness_column,
+#                         state_mean,
+#                         state_std,
+#                         fitness_mean,
+#                         fitness_std,
+#                         device
+#                     )
+#
+#                     # Separate "Optimum" row if it exists
+#                     optimum_row = data[data['NFE'] == 'Optimum']
+#                     data = data[data['NFE'] != 'Optimum']
+#
+#                     # Normalize Optimum row if it exists
+#                     if not optimum_row.empty:
+#                         optimum_row = normalize_data_gaussian(
+#                             optimum_row,
+#                             state_columns,
+#                             fitness_column,
+#                             state_mean,
+#                             state_std,
+#                             fitness_mean,
+#                             fitness_std,
+#                             device
+#                         )
+#
+#                     # Convert each observation to a tensor
+#                     observations = [
+#                         torch.tensor(row, dtype=torch.float32, device=device)
+#                         for row in data[state_columns].to_numpy()
+#                     ]
+#                     rewards = data[fitness_column].to_numpy()
+#
+#                     # Extract problem and instance ID from filename
+#                     parts = file_name.split('_')
+#                     problem_id = parts[1]
+#                     instance_id = parts[3]
+#
+#                     trajectories.append({
+#                         "observations": torch.stack(observations).cpu().numpy(),
+#                         "rewards": torch.tensor(rewards, dtype=torch.float32, device=device).cpu().numpy(),
+#                         "optimum": optimum_row.to_numpy() if not optimum_row.empty else None,
+#                         "problem": int(problem_id),
+#                         "instance": int(instance_id)
+#                     })
+#
+#     return trajectories
+
+
+def normalize_data_gaussian(data, state_columns, fitness_column, global_mean, global_std, device):
+    """
+    Normalize states and fitness using global mean and standard deviation for all columns combined.
+
+    Args:
+        data (pd.DataFrame): Dataframe to normalize.
+        state_columns (list): List of state variable columns.
+        fitness_column (str): Column name for fitness.
+        global_mean (float): Global mean for all columns combined.
+        global_std (float): Global standard deviation for all columns combined.
+        device (torch.device): Device to use for computations.
+
+    Returns:
+        pd.DataFrame: Normalized dataframe.
+    """
+    # Convert to torch.Tensor
+    data_tensor = torch.tensor(data[state_columns + [fitness_column]].to_numpy(), dtype=torch.float32, device=device)
+
+    # Normalize all data using the global mean and std
+    data_tensor = (data_tensor - global_mean) / global_std
+
+    # Move back to CPU and update DataFrame
+    data.loc[:, state_columns + [fitness_column]] = data_tensor.cpu().numpy()
+
+    return data
+
+
+# ------------------------------------------------
+
+
+def compute_global_mean_std(all_data, state_columns, fitness_column, device):
+    """
+    Computes global mean and standard deviation for all state and fitness columns combined.
+
+    Args:
+        all_data (list of pd.DataFrame): List of datasets.
+        state_columns (list): List of state variable columns.
+        fitness_column (str): Column name for fitness.
+        device (torch.device): Device to use for computations.
+
+    Returns:
+        tuple: (global_mean, global_std)
+    """
+    # Concatenate all state and fitness data together
+    concatenated_data = np.concatenate(
+        [data[state_columns + [fitness_column]].to_numpy() for data in all_data], axis=0
+    )
+
+    # Convert to tensor
+    data_tensor = torch.tensor(concatenated_data, dtype=torch.float32, device=device)
+
+    # Calculate global mean and standard deviation for all columns combined
+    global_mean = data_tensor.mean().item()
+    global_std = data_tensor.std().item()
+
+    return global_mean, global_std
+
+
+def extract_trajectories_with_train_stats(zip_folder, max_states_per_nfe=10, device='cuda'):
+    """
+    Extracts trajectories from multiple ZIP files in a folder using training set normalization.
+
+    Args:
+        zip_folder (str): Path to the folder containing ZIP files.
+        max_states_per_nfe (int): Max number of states per NFE.
+        device (torch.device): Device to use for computations.
+
+    Returns:
+        tuple: (train_trajectories, test_trajectories, train_stats)
+    """
+    all_data = []
+    train_data = []
+    test_data = []
+
+    # Step 1: Load all data into memory
+    for zip_file_name in os.listdir(zip_folder):
+        if not zip_file_name.endswith('.zip'):
+            continue
+
+        zip_path = os.path.join(zip_folder, zip_file_name)
+        print(f"Processing {zip_file_name}")
+
+        with zipfile.ZipFile(zip_path, 'r') as zip_file:
+            for file_name in zip_file.namelist():
+                if not file_name.endswith('.csv'):
+                    continue
+
+                with zip_file.open(file_name) as csv_file:
+                    data = pd.read_csv(csv_file)
+                    # Check if the file name is in the range problem_1_instance_321 to problem_1_instance_400
+                    # if any(file_name.startswith(f"problem_2_instance_{i}") for i in range(11, 14)):
+                    #     test_data.append(data)
+                    # else:
+                    #     train_data.append(data)
+
+                    all_data.append(data)  # Optional if you want to keep all data together
+
+    # Step 2: Detect columns
+    if len(all_data) == 0:
+        raise ValueError("No data found in the ZIP files.")
+    train_data, test_data = train_test_split(all_data, test_size=0.2, random_state=42)
+    state_columns, fitness_column = detect_columns(all_data[0])
+    global_mean, global_std = 0, 0
+
+    # Step 3: Compute training set statistics
+    # global_mean, global_std = compute_global_mean_std(
+    #     train_data, state_columns, fitness_column, device
+    # )
+
+    # Step 4: Normalize and process trajectories
+    def process_data(data_list, global_mean, global_std):
+        trajectories = []
+        for data in data_list:
+            # data = normalize_data_gaussian(
+            #     data,
+            #     state_columns,
+            #     fitness_column,
+            #     global_mean,
+            #     global_std,
+            #     device
+            # )
+
+            # Separate "Optimum" row if it exists
+            optimum_row = data[data['NFE'] == 'Optimum']
+            data = data[data['NFE'] != 'Optimum']
+
+            # # Convert each observation to a tensor
+            # observations = [
+            #     torch.tensor(row, dtype=torch.float32, device=device)
+            #     for row in data[state_columns].to_numpy()
+            # ]
+            # rewards = data[fitness_column].to_numpy()
+
+            # Group by NFE
+            grouped = data.groupby('NFE')
+            observations, rewards = [], []
+
+            for _, group in grouped:
+                sampled_states = group[state_columns].head(max_states_per_nfe).to_numpy()
+                # a = group[fitness_column].mean() >= float(optimum_row.get('Fitness'))
+                # if a:
+                mean_reward = group[fitness_column].min()
+                # else:
+                #     mean_reward = group[fitness_column].min()
+
+                observations.append(torch.tensor(sampled_states, dtype=torch.float32, device=device))
+                rewards.append(mean_reward)
+
+            trajectories.append({
+                "observations": torch.stack(observations).cpu().numpy(),
+                "rewards": torch.tensor(rewards, dtype=torch.float32, device=device).cpu().numpy(),
+                "optimum": optimum_row.to_numpy() if not optimum_row.empty else None
+            })
+            # if len(trajectories)>5:
+            #     break
+
+        return trajectories
+
+    train_trajectories = process_data(train_data, global_mean, global_std)
+    # test_trajectories = train_trajectories
+    test_trajectories = process_data(test_data, global_mean, global_std)
+
+    return train_trajectories, test_trajectories, (global_mean, global_std)
+
+
+# ------------------------------------------
+
+def get_batch_pso(dataset, start_index, batch_size=256, device='cuda:0'):
+    batch = dataset[start_index:min(start_index + batch_size, len(dataset))]
+
+    # Convert lists to numpy arrays first for efficiency
+    s = torch.tensor(np.array([sample['observations'] for sample in batch]), dtype=torch.float32, device=device)
+    r = torch.tensor(np.array([sample['rewards'] for sample in batch]), dtype=torch.float32, device=device)
+    rtg = torch.tensor(np.array([sample['rtg'] for sample in batch]), dtype=torch.float32, device=device)
+    timesteps = torch.tensor(np.array([sample['timesteps'] for sample in batch]), dtype=torch.long, device=device)
+    mask = torch.tensor(np.array([sample['mask'] for sample in batch]), dtype=torch.float32, device=device)
+    sampled_trajectories = [sample['sampled_trajectories'] for sample in batch]
+    # prob_ins = [(sample['problem'], sample['instance']) for sample in batch]
+
+    return s, r, rtg, timesteps, mask, sampled_trajectories
+
+
+# Ensure the directory exists to save models
+def ensure_dir(directory):
+    if not os.path.exists(directory):
+        os.makedirs(directory)
+
+
+# Save model function
+def save_model(model, optimizer, scheduler, iteration, save_path):
+    torch.save({
+        'iteration': iteration,
+        'model_state_dict': model.state_dict(),
+        'optimizer_state_dict': optimizer.state_dict(),
+        'scheduler_state_dict': scheduler.state_dict()
+    }, save_path)
+
+
+def experiment(variant):
+    input1 = str(input("test or train? \n"))
+    for run in range(1, 25):
+        generate_data(run)
+        device = variant.get('device', 'cuda')
+        zip_folder = os.path.abspath(os.path.join(os.path.dirname(__file__), f'./data/PSO_{run}'))
+
+        zip_folder_path = zip_folder
+        train_trajectories, test_trajectories, train_stats = extract_trajectories_with_train_stats(
+            zip_folder_path, max_states_per_nfe=10, device=device
         )
+        if input1 == "train":
+            train_fixed_trajectories = create_test_trajectories(train_trajectories)
+            with open('limited_ain_trajectories.pkl', 'wb') as f:
+                pickle.dump(train_fixed_trajectories, f)
+            print(f"Preprocessing finished")
+            # Generate all possible trajectories from test data
+            test_fixed_trajectories = create_test_trajectories(test_trajectories)
+            with open('limited_test_trajectories.pkl', 'wb') as f:
+                pickle.dump(test_fixed_trajectories, f)
+            print(f"Creating test dataset finished")
 
-        s, a, r, d, rtg, timesteps, mask = [], [], [], [], [], [], []
-        for i in range(batch_size):
-            traj = trajectories[int(sorted_inds[batch_inds[i]])]
-            si = random.randint(0, traj['rewards'].shape[0] - 1)
+        # Parameters
+        state_dim = train_trajectories[0]['observations'].shape[-1]  # 10
+        max_states_per_nfe = train_trajectories[0]['observations'].shape[-2]
+        K = variant['K']
+        batch_size = variant['batch_size']
 
-            # get sequences from dataset
-            s.append(traj['observations'][si:si + max_len].reshape(1, -1, state_dim))
-            a.append(traj['actions'][si:si + max_len].reshape(1, -1, act_dim))
-            r.append(traj['rewards'][si:si + max_len].reshape(1, -1, 1))
-            if 'terminals' in traj:
-                d.append(traj['terminals'][si:si + max_len].reshape(1, -1))
-            else:
-                d.append(traj['dones'][si:si + max_len].reshape(1, -1))
-            timesteps.append(np.arange(si, si + s[-1].shape[1]).reshape(1, -1))
-            timesteps[-1][timesteps[-1] >= max_ep_len] = max_ep_len-1  # padding cutoff
-            rtg.append(discount_cumsum(traj['rewards'][si:], gamma=1.)[:s[-1].shape[1] + 1].reshape(1, -1, 1))
-            if rtg[-1].shape[1] <= s[-1].shape[1]:
-                rtg[-1] = np.concatenate([rtg[-1], np.zeros((1, 1, 1))], axis=1)
-
-            # padding and state + reward normalization
-            tlen = s[-1].shape[1]
-            s[-1] = np.concatenate([np.zeros((1, max_len - tlen, state_dim)), s[-1]], axis=1)
-            s[-1] = (s[-1] - state_mean) / state_std
-            a[-1] = np.concatenate([np.ones((1, max_len - tlen, act_dim)) * -10., a[-1]], axis=1)
-            r[-1] = np.concatenate([np.zeros((1, max_len - tlen, 1)), r[-1]], axis=1)
-            d[-1] = np.concatenate([np.ones((1, max_len - tlen)) * 2, d[-1]], axis=1)
-            rtg[-1] = np.concatenate([np.zeros((1, max_len - tlen, 1)), rtg[-1]], axis=1) / scale
-            timesteps[-1] = np.concatenate([np.zeros((1, max_len - tlen)), timesteps[-1]], axis=1)
-            mask.append(np.concatenate([np.zeros((1, max_len - tlen)), np.ones((1, tlen))], axis=1))
-
-        s = torch.from_numpy(np.concatenate(s, axis=0)).to(dtype=torch.float32, device=device)
-        a = torch.from_numpy(np.concatenate(a, axis=0)).to(dtype=torch.float32, device=device)
-        r = torch.from_numpy(np.concatenate(r, axis=0)).to(dtype=torch.float32, device=device)
-        d = torch.from_numpy(np.concatenate(d, axis=0)).to(dtype=torch.long, device=device)
-        rtg = torch.from_numpy(np.concatenate(rtg, axis=0)).to(dtype=torch.float32, device=device)
-        timesteps = torch.from_numpy(np.concatenate(timesteps, axis=0)).to(dtype=torch.long, device=device)
-        mask = torch.from_numpy(np.concatenate(mask, axis=0)).to(device=device)
-
-        return s, a, r, d, rtg, timesteps, mask
-
-    def eval_episodes(target_rew):
-        def fn(model):
-            returns, lengths = [], []
-            for _ in range(num_eval_episodes):
-                with torch.no_grad():
-                    if model_type == 'dt':
-                        ret, length = evaluate_episode_rtg(
-                            env,
-                            state_dim,
-                            act_dim,
-                            model,
-                            max_ep_len=max_ep_len,
-                            scale=scale,
-                            target_return=target_rew/scale,
-                            mode=mode,
-                            state_mean=state_mean,
-                            state_std=state_std,
-                            device=device,
-                        )
-                    else:
-                        ret, length = evaluate_episode(
-                            env,
-                            state_dim,
-                            act_dim,
-                            model,
-                            max_ep_len=max_ep_len,
-                            target_return=target_rew/scale,
-                            mode=mode,
-                            state_mean=state_mean,
-                            state_std=state_std,
-                            device=device,
-                        )
-                returns.append(ret)
-                lengths.append(length)
-            return {
-                f'target_{target_rew}_return_mean': np.mean(returns),
-                f'target_{target_rew}_return_std': np.std(returns),
-                f'target_{target_rew}_length_mean': np.mean(lengths),
-                f'target_{target_rew}_length_std': np.std(lengths),
-            }
-        return fn
-
-    if model_type == 'dt':
         model = DecisionTransformer(
             state_dim=state_dim,
-            act_dim=act_dim,
             max_length=K,
-            max_ep_len=max_ep_len,
+            max_ep_len=K,
+            n_head=variant['n_head'],
             hidden_size=variant['embed_dim'],
             n_layer=variant['n_layer'],
-            n_head=variant['n_head'],
-            n_inner=4*variant['embed_dim'],
+            n_inner=4 * variant['embed_dim'],
             activation_function=variant['activation_function'],
             n_positions=1024,
             resid_pdrop=variant['dropout'],
             attn_pdrop=variant['dropout'],
+            max_states_per_nfe=max_states_per_nfe
+        ).to(torch.device(device))
+
+        optimizer = torch.optim.AdamW(
+            model.parameters(),
+            lr=variant['learning_rate'],
+            weight_decay=variant['weight_decay'],
         )
-    elif model_type == 'bc':
-        model = MLPBCModel(
-            state_dim=state_dim,
-            act_dim=act_dim,
-            max_length=K,
-            hidden_size=variant['embed_dim'],
-            n_layer=variant['n_layer'],
+        scheduler = torch.optim.lr_scheduler.LambdaLR(
+            optimizer,
+            lambda steps: min((steps + 1) / variant['warmup_steps'], 1),
         )
-    else:
-        raise NotImplementedError
 
-    model = model.to(device=device)
-
-    warmup_steps = variant['warmup_steps']
-    optimizer = torch.optim.AdamW(
-        model.parameters(),
-        lr=variant['learning_rate'],
-        weight_decay=variant['weight_decay'],
-    )
-    scheduler = torch.optim.lr_scheduler.LambdaLR(
-        optimizer,
-        lambda steps: min((steps+1)/warmup_steps, 1)
-    )
-
-    if model_type == 'dt':
         trainer = SequenceTrainer(
             model=model,
             optimizer=optimizer,
             batch_size=batch_size,
-            get_batch=get_batch,
             scheduler=scheduler,
-            loss_fn=lambda s_hat, a_hat, r_hat, s, a, r: torch.mean((a_hat - a)**2),
-            eval_fns=[eval_episodes(tar) for tar in env_targets],
-        )
-    elif model_type == 'bc':
-        trainer = ActTrainer(
-            model=model,
-            optimizer=optimizer,
-            batch_size=batch_size,
-            get_batch=get_batch,
-            scheduler=scheduler,
-            loss_fn=lambda s_hat, a_hat, r_hat, s, a, r: torch.mean((a_hat - a)**2),
-            eval_fns=[eval_episodes(tar) for tar in env_targets],
-        )
+            loss_fn=lambda reward_diff: reward_diff ** 2,
 
-    if log_to_wandb:
-        wandb.init(
-            name=exp_prefix,
-            group=group_name,
-            project='decision-transformer',
-            config=variant
         )
-        # wandb.watch(model)  # wandb has some bug
+        if input1 == "test":
+            test(
+                model,
+                train_stats[0],  # train_state_mean
+                train_stats[1],  # train_state_std
+                # train_stats[2],  # train_fitness_mean
+                # train_stats[3],  # train_fitness_std
+                device=device,
+            )
+        if input1 == "train":
+            save_dir = variant.get('save_dir', f'./models/problem_{run}')
+            ensure_dir(save_dir)
+            a = True
+            i = 0
+            # model_path = "D:/uni_class/project/decision_transformer/gym/models/problem_2/model_iteration_5.pth"
+            # checkpoint = torch.load(model_path, map_location=device)
+            # model.load_state_dict(checkpoint['model_state_dict'])
+            for iter in range(0, variant['max_iters']):
+                # if a and i < 3:
+                a = trainer.train_iteration(num_steps=variant['num_steps_per_iter'], iter_num=iter,
+                                            dataset=train_fixed_trajectories, batch_size=batch_size,
 
-    for iter in range(variant['max_iters']):
-        outputs = trainer.train_iteration(num_steps=variant['num_steps_per_iter'], iter_num=iter+1, print_logs=True)
-        if log_to_wandb:
-            wandb.log(outputs)
+                                            max_iters=variant['max_iters'],
+                                            print_logs=True,
+                                            device=device)
+                # Save model after each iteration
+                save_path = os.path.join(save_dir, f'model_iteration_{iter}.pth')
+                save_model(model, optimizer, scheduler, iter, save_path)
+                print(f"Model saved after iteration {iter} at {save_path}\n")
+
+                # elif not a:
+                #     i += 1
+
+                Trainer.plot_logs(trainer, iter, save_dir)
+
+    # return model
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--env', type=str, default='hopper')
-    parser.add_argument('--dataset', type=str, default='medium')  # medium, medium-replay, medium-expert, expert
-    parser.add_argument('--mode', type=str, default='normal')  # normal for standard setting, delayed for sparse
-    parser.add_argument('--K', type=int, default=20)
-    parser.add_argument('--pct_traj', type=float, default=1.)
+    parser.add_argument('--K', type=int, default=100)
     parser.add_argument('--batch_size', type=int, default=64)
-    parser.add_argument('--model_type', type=str, default='dt')  # dt for decision transformer, bc for behavior cloning
-    parser.add_argument('--embed_dim', type=int, default=128)
-    parser.add_argument('--n_layer', type=int, default=3)
-    parser.add_argument('--n_head', type=int, default=1)
+    parser.add_argument('--scale', type=float, default=1.0)
+    parser.add_argument('--embed_dim', type=int, default=256)
+    parser.add_argument('--n_layer', type=int, default=8)
+    parser.add_argument('--n_head', type=int, default=16)
     parser.add_argument('--activation_function', type=str, default='relu')
-    parser.add_argument('--dropout', type=float, default=0.1)
-    parser.add_argument('--learning_rate', '-lr', type=float, default=1e-4)
-    parser.add_argument('--weight_decay', '-wd', type=float, default=1e-4)
-    parser.add_argument('--warmup_steps', type=int, default=10000)
-    parser.add_argument('--num_eval_episodes', type=int, default=100)
-    parser.add_argument('--max_iters', type=int, default=10)
-    parser.add_argument('--num_steps_per_iter', type=int, default=10000)
-    parser.add_argument('--device', type=str, default='cuda')
-    parser.add_argument('--log_to_wandb', '-w', type=bool, default=False)
-    
+    parser.add_argument('--dropout', type=float, default=0.2)
+    parser.add_argument('--learning_rate', type=float, default=1e-4)
+    parser.add_argument('--weight_decay', type=float, default=1e-4)
+    parser.add_argument('--warmup_steps', type=int, default=5000)
+    parser.add_argument('--max_iters', type=int, default=25)
+    parser.add_argument('--num_steps_per_iter', type=int, default=5000)
+    parser.add_argument('--device', type=str, default='cuda:0')
     args = parser.parse_args()
 
-    experiment('gym-experiment', variant=vars(args))
+    experiment(vars(args))

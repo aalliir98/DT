@@ -1,8 +1,8 @@
+import os
+
 import numpy as np
 from gym import utils
 from gym.envs.mujoco import mujoco_env
-
-import os
 
 
 class Reacher2dEnv(mujoco_env.MujocoEnv, utils.EzPickle):

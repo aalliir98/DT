@@ -1,4 +1,4 @@
-name: decision-transformer-atari
+name: decision_transformer-atari
 channels:
 - pytorch
 dependencies:

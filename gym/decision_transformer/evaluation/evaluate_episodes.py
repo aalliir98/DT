@@ -1,140 +1,112 @@
+import pickle
+
+import ioh
 import numpy as np
 import torch
+from sklearn.metrics import mean_squared_error
+from tqdm import tqdm
+import torch.nn.functional as F
 
 
-def evaluate_episode(
-        env,
-        state_dim,
-        act_dim,
+def get_all_trajectories_batch(dataset, start_index=0, batch_size=256, device='cuda:0'):
+    batch = dataset[start_index:min(start_index + batch_size, len(dataset))]
+
+    # Convert lists to numpy arrays first for efficiency
+    s = torch.tensor(np.array([sample['observations'] for sample in batch]), dtype=torch.float32, device=device)
+    r = torch.tensor(np.array([sample['rewards'] for sample in batch]), dtype=torch.float32, device=device)
+    rtg = torch.tensor(np.array([sample['rtg'] for sample in batch]), dtype=torch.float32, device=device)
+    timesteps = torch.tensor(np.array([sample['timesteps'] for sample in batch]), dtype=torch.long, device=device)
+    mask = torch.tensor(np.array([sample['mask'] for sample in batch]), dtype=torch.float32, device=device)
+    sampled_trajectories = [sample['sampled_trajectories'] for sample in batch]
+
+    return s, r, rtg, timesteps, mask, sampled_trajectories
+
+
+def evaluate_model_with_accuracy(
         model,
-        max_ep_len=1000,
-        device='cuda',
-        target_return=None,
-        mode='normal',
-        state_mean=0.,
-        state_std=1.,
+        num_steps,
+        batch_size,
+        device='cuda:0',
+        loss_fn=lambda reward_diff: reward_diff ** 2
 ):
+    """
+    Evaluate the model, compute accuracy for states and rewards, and save output to a file.
 
+    Args:
+        test_trajectories: Trajectory dataset.
+        num_steps:
+        batch_size:
+        model (torch.nn.Module): The trained model.
+        device (str): Device to run the evaluation.
+        loss_fn (function): Loss function to compute evaluation loss.
+
+    Returns:
+        float: Combined accuracy of the model.
+    """
+    # Load precomputed dataset (if saved)
+    with open('D:/uni_class/project/decision_transformer/gym/limited_test_trajectories.pkl', 'rb') as f:
+        dataset = pickle.load(f)
     model.eval()
     model.to(device=device)
+    losses = []
+    start_index = 0
 
-    state_mean = torch.from_numpy(state_mean).to(device=device)
-    state_std = torch.from_numpy(state_std).to(device=device)
-
-    state = env.reset()
-
-    # we keep all the histories on the device
-    # note that the latest action and reward will be "padding"
-    states = torch.from_numpy(state).reshape(1, state_dim).to(device=device, dtype=torch.float32)
-    actions = torch.zeros((0, act_dim), device=device, dtype=torch.float32)
-    rewards = torch.zeros(0, device=device, dtype=torch.float32)
-    target_return = torch.tensor(target_return, device=device, dtype=torch.float32)
-    sim_states = []
-
-    episode_return, episode_length = 0, 0
-    for t in range(max_ep_len):
-
-        # add padding
-        actions = torch.cat([actions, torch.zeros((1, act_dim), device=device)], dim=0)
-        rewards = torch.cat([rewards, torch.zeros(1, device=device)])
-
-        action = model.get_action(
-            (states.to(dtype=torch.float32) - state_mean) / state_std,
-            actions.to(dtype=torch.float32),
-            rewards.to(dtype=torch.float32),
-            target_return=target_return,
-        )
-        actions[-1] = action
-        action = action.detach().cpu().numpy()
-
-        state, reward, done, _ = env.step(action)
-
-        cur_state = torch.from_numpy(state).to(device=device).reshape(1, state_dim)
-        states = torch.cat([states, cur_state], dim=0)
-        rewards[-1] = reward
-
-        episode_return += reward
-        episode_length += 1
-
-        if done:
+    for _ in tqdm(range(int(len(dataset) // batch_size)), desc=f"Testing Iteration "):
+        if start_index + batch_size >= len(dataset):
             break
 
-    return episode_return, episode_length
-
-
-def evaluate_episode_rtg(
-        env,
-        state_dim,
-        act_dim,
-        model,
-        max_ep_len=1000,
-        scale=1000.,
-        state_mean=0.,
-        state_std=1.,
-        device='cuda',
-        target_return=None,
-        mode='normal',
-    ):
-
-    model.eval()
-    model.to(device=device)
-
-    state_mean = torch.from_numpy(state_mean).to(device=device)
-    state_std = torch.from_numpy(state_std).to(device=device)
-
-    state = env.reset()
-    if mode == 'noise':
-        state = state + np.random.normal(0, 0.1, size=state.shape)
-
-    # we keep all the histories on the device
-    # note that the latest action and reward will be "padding"
-    states = torch.from_numpy(state).reshape(1, state_dim).to(device=device, dtype=torch.float32)
-    actions = torch.zeros((0, act_dim), device=device, dtype=torch.float32)
-    rewards = torch.zeros(0, device=device, dtype=torch.float32)
-
-    ep_return = target_return
-    target_return = torch.tensor(ep_return, device=device, dtype=torch.float32).reshape(1, 1)
-    timesteps = torch.tensor(0, device=device, dtype=torch.long).reshape(1, 1)
-
-    sim_states = []
-
-    episode_return, episode_length = 0, 0
-    for t in range(max_ep_len):
-
-        # add padding
-        actions = torch.cat([actions, torch.zeros((1, act_dim), device=device)], dim=0)
-        rewards = torch.cat([rewards, torch.zeros(1, device=device)])
-
-        action = model.get_action(
-            (states.to(dtype=torch.float32) - state_mean) / state_std,
-            actions.to(dtype=torch.float32),
-            rewards.to(dtype=torch.float32),
-            target_return.to(dtype=torch.float32),
-            timesteps.to(dtype=torch.long),
+        from experiment import get_batch_pso
+        states, rewards, rtg, timesteps, attention_mask, sampled_trajectories = get_batch_pso(
+            start_index=start_index,
+            dataset=dataset,
+            batch_size=batch_size
         )
-        actions[-1] = action
-        action = action.detach().cpu().numpy()
 
-        state, reward, done, _ = env.step(action)
+        state_preds, return_preds = model.forward(
+            states, rewards, rtg, timesteps, attention_mask=attention_mask,
+        )
 
-        cur_state = torch.from_numpy(state).to(device=device).reshape(1, state_dim)
-        states = torch.cat([states, cur_state], dim=0)
-        rewards[-1] = reward
+        mean_reward_norms = []
 
-        if mode != 'delayed':
-            pred_return = target_return[0,-1] - (reward/scale)
-        else:
-            pred_return = target_return[0,-1]
-        target_return = torch.cat(
-            [target_return, pred_return.reshape(1, 1)], dim=1)
-        timesteps = torch.cat(
-            [timesteps,
-             torch.ones((1, 1), device=device, dtype=torch.long) * (t+1)], dim=1)
+        # for i in range(batch_size):
+        #     state_pred_tensor = state_preds[i].float()
+        #
+        #     optimum_data = sampled_trajectories[i][0]['optimum'][0, 1:11]
+        #     next_state = sampled_trajectories[i][0]['observations'][sampled_trajectories[i][1]]
+        #     # Debugging: Inspect 'optimum_data'
+        #     # print(f"Sample {i} - optimum_data type: {type(optimum_data)}")
+        #     # print(f"Sample {i} - optimum_data content: {optimum_data}")
+        #     next_state = optimum_data.astype(np.float32)
+        #     optimum_tensor = torch.tensor(next_state, dtype=torch.float32).to(state_pred_tensor.device)
+        #
+        #     state_diff = F.mse_loss(optimum_tensor.unsqueeze(0), state_pred_tensor)
+        #
+        #     mean_reward_norms.append(state_diff)
 
-        episode_return += reward
-        episode_length += 1
+        actual_state = np.array([
+            traj[0]['observations'][traj[1]]
+            for traj in sampled_trajectories
+        ])  # Combine into a single numpy array
 
-        if done:
-            break
+        actual_state = torch.tensor(
+            actual_state, dtype=state_preds.dtype, device=state_preds.device
+        ).reshape(state_preds.shape)  # Match the shape of state_preds
+        # actual_returns = [
+        #     compute_rtg_seq(traj[0]['rewards'][traj[1]], traj[0]['optimum'])
+        #     for traj in sampled_trajectories]
+        #
+        # actual_returns = torch.tensor(
+        #     actual_returns, dtype=state_preds.dtype, device=state_preds.device
+        # ).reshape(reward_preds.shape)
+        state_diff = F.mse_loss(state_preds, actual_state)
+        loss = state_diff
 
-    return episode_return, episode_length
+        # loss = torch.stack(mean_reward_norms).mean()
+        losses.append(loss.item())
+        start_index += batch_size
+
+    # Print average loss and standard deviation
+    avg_loss = np.mean(losses) if losses else 0
+    std_loss = np.std(losses) if losses else 0
+
+    return avg_loss, std_loss
