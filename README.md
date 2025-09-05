@@ -1,36 +1,23 @@
+# Decision-Transformer-for-Metaheuristics
 
-# Decision Transformer
+A research codebase for **modeling and accelerating metaheuristic optimization** with a customized **Decision Transformer (DT)**.  
+We collect trajectories from four evolutionary/Swarm algorithms (**PSO, DE, ES, CMA-ES**) on the **BBOB** benchmark, train a sequence model to **reproduce the search dynamics**, and then **transfer** it to a real(istic) control task (**Mass–Spring–PID**) to test generalization and speed-ups.
 
-Lili Chen\*, Kevin Lu\*, Aravind Rajeswaran, Kimin Lee, Aditya Grover, Michael Laskin, Pieter Abbeel, Aravind Srinivas†, and Igor Mordatch†
+---
 
-\*equal contribution, †equal advising
+## 🔍 What’s in here
 
-A link to our paper can be found [here](https://kzl.github.io/assets/decision_transformer.pdf).
+- **Data generation from metaheuristics**: run PSO/DE/ES/CMA-ES on 24 BBOB functions, 10 instances each, 100 runs per (problem, instance).  
+  At each iteration we **log only the best-of-generation** (state + fitness + NFE).
 
-## Overview
+- **Sequence dataset builder**: normalize, window (length **K=50**), add **timestep**, **mask**, and **return-to-go (RTG)** labels.
 
-Official codebase for [Decision Transformer: Reinforcement Learning via Sequence Modeling](https://sites.google.com/berkeley.edu/decision-transformer).
-Contains scripts to reproduce experiments.
+- **Customized Decision Transformer** (GPT-2 style core): predicts next **state** and **fitness** from \[states, rewards, RTG, timesteps, mask\].
 
-![image info](./architecture.png)
+- **Training & evaluation**: `train` with **AdamW**, warmup, dropout; `test1`, `test2`, `test3` protocols.
 
-## Instructions
+- **Model selection / ensembling**: ~**84 trained models** aggregated for robust inference.
 
-We provide code in two sub-directories: `atari` containing code for Atari experiments and `gym` containing code for OpenAI Gym experiments.
-See corresponding READMEs in each folder for instructions; scripts should be run from the respective directories.
-It may be necessary to add the respective directories to your PYTHONPATH.
+- **Transfer experiment**: plug the trained model into **Mass–Spring–PID** control; compare with **CMA-ES**.
 
-## Citation
-
-Please cite our paper as:
-
-```
-@article{chen2021decisiontransformer,
-  title={Decision Transformer: Reinforcement Learning via Sequence Modeling},
-  author={Lili Chen and Kevin Lu and Aravind Rajeswaran and Kimin Lee and Aditya Grover and Michael Laskin and Pieter Abbeel and Aravind Srinivas and Igor Mordatch},
-  journal={arXiv preprint},
-  year={2021}
-}
-```
-
-Note: this is not an official Google or Facebook product.
+- **Artifacts**: CSV logs, plots, and per-model checkpoints.
