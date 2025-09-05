@@ -4,7 +4,7 @@ import pickle
 import random
 import re
 import zipfile
-
+# os.environ['CUDA_LAUNCH_BLOCKING'] = "1"
 import numpy as np
 import pandas as pd
 import torch
@@ -14,7 +14,7 @@ from decision_transformer.models.decision_transformer import DecisionTransformer
 from decision_transformer.training.seq_trainer import SequenceTrainer
 from decision_transformer.training.trainer import Trainer
 from data.Create_dateset import create_test_trajectories
-from decision_transformer.test.test import test, test2, test3
+from decision_transformer.test.test import test, test2, test3, test_all_models
 
 # random.seed(42)  # For Python's random module
 # np.random.seed(42)  # For NumPy
@@ -282,7 +282,7 @@ def extract_trajectories_with_train_stats(zip_folder, max_states_per_nfe=10, dev
     if len(all_data) == 0:
         raise ValueError("No data found in the ZIP files.")
 
-    train_data, test_data = train_test_split(all_data, test_size=0.0001, shuffle=True, random_state=42)
+    train_data, test_data = train_test_split(all_data, test_size=0.2, shuffle=True, random_state=42)
     state_columns, fitness_column = detect_columns(all_data[0][0])
     global_mean, global_std = 0, 0
 
@@ -318,7 +318,7 @@ def extract_trajectories_with_train_stats(zip_folder, max_states_per_nfe=10, dev
             trajectories.append({
                 "observations": torch.stack(observations).cpu().numpy(),
                 "rewards": torch.tensor(rewards, dtype=torch.float32, device=device).cpu().numpy(),
-                "optimum": optimum_row.to_numpy() if not optimum_row.empty else None,
+                "optimum": optimum_row.to_numpy()[0][1:] if not optimum_row.empty else None,
                 "problem": data1[1],
                 "instance": data1[2]
 
@@ -364,6 +364,7 @@ def save_model(model, optimizer, scheduler, iteration, save_path):
         'scheduler_state_dict': scheduler.state_dict()
     }, save_path)
 
+
 def find_file(root_dir, filename):
     matches = []
     for root, _, files in os.walk(root_dir):
@@ -372,119 +373,176 @@ def find_file(root_dir, filename):
 
     return matches
 
+
 def experiment(variant):
     start = variant['start']
     end = variant['end']
-    numbers = [7, 8]
-    op = find_file(f"{proj_dir}", "model_iteration_5.pth")
-    # for p in numbers:
-    #     generate_data(p, proj_dir, num_runs=30)
-    test3(proj_dir, variant, op =op)
-    test2(proj_dir, variant, op = op)
-    # for i in range(start, end + 1):
-    #     generate_data(i, proj_dir, 100)
-    # input1 = str(input("test or train? \n"))
-    # for run in range(start, end + 1):
-    #
-    #     device = variant.get('device', 'cuda')
-    #     zip_folder = f'{proj_dir}/data/DE_{run}_2'
-    #
-    #     zip_folder_path = zip_folder
-    #     train_trajectories, test_trajectories, train_stats = extract_trajectories_with_train_stats(
-    #         zip_folder_path, max_states_per_nfe=10, device=device
-    #     )
-    #     if input1 == "train":
-    #         train_fixed_trajectories = create_test_trajectories(train_trajectories)
-    #         with open(f'{proj_dir}/limited_train_trajectories.pkl', 'wb') as f:
-    #             pickle.dump(train_fixed_trajectories, f)
-    #         print(f"Preprocessing finished")
-    #         # Generate all possible trajectories from test data
-    #         test_fixed_trajectories = create_test_trajectories(test_trajectories)
-    #         with open(f'{proj_dir}/limited_test_trajectories.pkl', 'wb') as f:
-    #             pickle.dump(test_fixed_trajectories, f)
-    #         print(f"Creating test dataset finished")
-    #
-    #     # Parameters
-    #     state_dim = train_trajectories[0]['observations'].shape[-1]  # 10
-    #
-    #     K = variant['K']
-    #     batch_size = variant['batch_size']
-    #
-    #     model = DecisionTransformer(
-    #         state_dim=state_dim,
-    #         max_length=K,
-    #         max_ep_len=K,
-    #         n_head=variant['n_head'],
-    #         hidden_size=variant['embed_dim'],
-    #         n_layer=variant['n_layer'],
-    #         n_inner=4 * variant['embed_dim'],
-    #         activation_function=variant['activation_function'],
-    #         n_positions=1024,
-    #         resid_pdrop=variant['dropout'],
-    #         attn_pdrop=variant['dropout'],
-    #     ).to(torch.device(device))
-    #
-    #     optimizer = torch.optim.AdamW(
-    #         model.parameters(),
-    #         lr=variant['learning_rate'],
-    #         weight_decay=variant['weight_decay'],
-    #     )
-    #     scheduler = torch.optim.lr_scheduler.LambdaLR(
-    #         optimizer,
-    #         lambda steps: min((steps + 1) / variant['warmup_steps'], 1),
-    #     )
-    #
-    #     trainer = SequenceTrainer(
-    #         model=model,
-    #         optimizer=optimizer,
-    #         batch_size=batch_size,
-    #         scheduler=scheduler,
-    #         loss_fn=lambda reward_diff: reward_diff ** 2,
-    #
-    #     )
-    #     if input1 == "test":
-    #         test(
-    #             model,
-    #             train_stats[0],  # train_state_mean
-    #             train_stats[1],  # train_state_std
-    #             proj_dir=proj_dir,
-    #             # train_stats[2],  # train_fitness_mean
-    #             # train_stats[3],  # train_fitness_std
-    #             device=device,
-    #         )
-    #     if input1 == "train":
-    #         save_dir = variant.get('save_dir', f'{proj_dir}/models_problem_DE_{run}')
-    #         ensure_dir(save_dir)
-    #         a = True
-    #         i = 0
-    #         # model_path = "F:/rostam/DT/models_problem2/model_iteration_6.pth"
-    #         # checkpoint = torch.load(model_path, map_location=device)
-    #         # model.load_state_dict(checkpoint['model_state_dict'])
-    #         for iter in range(0, variant['max_iters']):
-    #             # if a and i < 3:
-    #             a = trainer.train_iteration(num_steps=variant['num_steps_per_iter'], iter_num=iter,
-    #                                         dataset=train_fixed_trajectories, batch_size=batch_size,
-    #                                         prog_dir=proj_dir,
-    #                                         max_iters=variant['max_iters'],
-    #                                         print_logs=True,
-    #                                         run=run,
-    #                                         device=device)
-    #             # Save model after each iteration
-    #             save_path = os.path.join(save_dir, f'model_iteration_{iter}.pth')
-    #             save_model(model, optimizer, scheduler, iter, save_path)
-    #             print(f"Model saved after iteration {iter} at {save_path}\n")
-    #
-    #             # elif not a:
-    #             #     i += 1
-    #
-    #             Trainer.plot_logs(trainer, iter, save_dir)
+    algorithm = variant['algo_type']
+    pop_size = variant['pop_size']
+    iteration_algo = variant['iteration_algo']
+    K = variant['K']
+    num_runs = variant['num_runs']
+    batch_size = variant['batch_size']
+    num_instance = variant['num_instance']
+    # for i in range(start, end):
+    #     op = [f"{proj_dir}/models/models_problem_CMAES_{i}_50/model_iteration_3.pth"]
+    #     print(f"{i}:")
+    #     test3(proj_dir, variant, op=op, iteration_algo=iteration_algo)
+    #     test2(proj_dir, variant, op=op, iteration_algo=iteration_algo)
+    for i in range(start, end + 1):
+        generate_data(pop_size, iteration_algo, i, proj_dir, num_runs, algorithm, num_instance)
+    input1 = str(input("test or train? \n"))
+    # input1 = "train"
+    for problem in range(start, end + 1):
+
+        device = variant.get('device', 'cuda')
+        zip_folder = f'{proj_dir}/data/{algorithm}_{problem}_2'
+        train_trajectories = None
+        train_fixed_trajectories = None
+        train_stats = None
+        if input1 == "train":
+            train_file = f'{proj_dir}/data/{algorithm}_{problem}_2/limited_train_trajectories_{algorithm}_{problem}_{K}.pkl'
+            test_file = f'{proj_dir}/data/{algorithm}_{problem}_2/limited_test_trajectories_{algorithm}_{problem}_{K}.pkl'
+            test_file2 = f'{proj_dir}/data/{algorithm}_{problem}_2/real_test_trajectories_{algorithm}_{problem}.pkl'
+            # if not os.path.exists(train_file):
+            train_trajectories, test_trajectories, train_stats = extract_trajectories_with_train_stats(
+                zip_folder, max_states_per_nfe=10, device=device
+            )
+            # normalize
+            all_obs = []
+
+            for traj in train_trajectories:
+                obs = traj['observations']  # (T, 10)
+                # shift = np.random.uniform(-15, 15)
+                # scale = np.random.uniform(0.5, 5.0)
+                # obs = shift + scale * obs
+                # traj['optimum'] = shift + scale * traj['optimum']
+                # traj['optimum'] = traj['optimum'][:10] - obs[0]
+                # obs_rel = obs - obs[0]
+                # traj['obs_rel'] = obs_rel
+                all_obs.append(obs.reshape(-1, 10))
+
+            concat = np.concatenate(all_obs, axis=0)
+            train_mean = concat.mean(axis=0)
+            train_std = concat.std(axis=0)
+
+            for traj in train_trajectories + test_trajectories:
+                obs = traj['observations']
+                obs_norm = (obs - train_mean) / (train_std + 1e-6)
+                # traj['optimum'] = (traj['optimum'] - train_mean) / (train_std + 1e-6)
+                traj['observations'] = obs_norm.astype(np.float32)
+                # if 'obs_rel' in traj:
+                #     del traj['obs_rel']
+            print("normalize finished")
+            train_fixed_trajectories = create_test_trajectories(K, train_trajectories)
+            with open(train_file, 'wb') as f:
+                pickle.dump(train_fixed_trajectories, f)
+            test_fixed_trajectories = create_test_trajectories(K, test_trajectories)
+            with open(test_file, 'wb') as f:
+                pickle.dump(test_fixed_trajectories, f)
+            with open(test_file2, 'wb') as f:
+                pickle.dump(test_trajectories, f)
+            print(f"Preprocessing finished")
+            with open(f'{proj_dir}/data/{algorithm}_{problem}_2/train_stats.pkl', 'wb') as f:
+                pickle.dump({'mean': train_mean, 'std': train_std}, f)
+            # else:
+            #     with open(train_file, 'rb') as f:
+            #         train_fixed_trajectories = pickle.load(f)
+            print(f"Creating test dataset finished")
+
+        # Parameters
+        state_dim = 10  #10
+
+        model = DecisionTransformer(
+            state_dim=state_dim,
+            max_length=K,
+            max_ep_len=iteration_algo,
+            n_head=variant['n_head'],
+            hidden_size=variant['embed_dim'],
+            n_layer=variant['n_layer'],
+            n_inner=4 * variant['embed_dim'],
+            activation_function=variant['activation_function'],
+            n_positions=1024,
+            resid_pdrop=variant['dropout'],
+            attn_pdrop=variant['dropout'],
+        ).to(torch.device(device))
+
+        optimizer = torch.optim.AdamW(
+            model.parameters(),
+            lr=variant['learning_rate'],
+            weight_decay=variant['weight_decay'],
+        )
+        scheduler = torch.optim.lr_scheduler.LambdaLR(
+            optimizer,
+            lambda steps: min((steps + 1) / variant['warmup_steps'], 1),
+        )
+
+        trainer = SequenceTrainer(
+            model=model,
+            optimizer=optimizer,
+            batch_size=batch_size,
+            scheduler=scheduler,
+        )
+        if input1 == "test":
+            test_all_models(
+                model=model,
+                # 0,  # train_state_mean
+                # 0,  # train_state_std
+                proj_dir=proj_dir,
+                K=K,
+                # train_stats[2],  # train_fitness_mean
+                # train_stats[3],  # train_fitness_std
+                device=device,
+                # variant=variant
+            )
+        if input1 == "train":
+            save_dir = variant.get('save_dir', f'{proj_dir}/models/models_problem_{algorithm}_{problem}_{K}')
+            ensure_dir(save_dir)
+            a = True
+            i = 0
+            # model_path = "F:/rostam/DT/models_problem2/model_iteration_6.pth"
+            # checkpoint = torch.load(model_path, map_location=device)
+            # model.load_state_dict(checkpoint['model_state_dict'])
+            for iter in range(0, variant['max_iters'] + 1):
+                # if a and i < 3:
+                a = trainer.train_iteration(variant=variant,
+                                            iter_num=iter,
+                                            dataset=train_fixed_trajectories,
+                                            proj_dir=proj_dir,
+                                            print_logs=True,
+                                            problem=problem,
+                                            save_dir=save_dir,
+                                            device=device)
+
+                # Save model after each iteration
+                save_path = os.path.join(save_dir, f'model_iteration_{iter}.pth')
+                save_model(model, optimizer, scheduler, iter, save_path)
+                print(f"Model saved after iteration {iter} at {save_path}\n")
+
+                # elif not a:
+                #     i += 1
+
+                Trainer.plot_logs(trainer, iter, save_dir)
+            max_iters = variant['max_iters']
+            test3(proj_dir, variant, op=[f'{save_dir}//model_iteration_{max_iters}.pth'],
+                  iteration_algo=iteration_algo)
+            test2(proj_dir, variant, op=[f'{save_dir}//model_iteration_{max_iters}.pth'],
+                  iteration_algo=iteration_algo)
 
 
 if __name__ == '__main__':
+
+    # numbers = [5, 20, 50]
+    # for i in numbers:
     parser = argparse.ArgumentParser()
-    parser.add_argument('--K', type=int, default=100)
-    parser.add_argument('--start', type=int, default=7)
-    parser.add_argument('--end', type=int, default=8)
+    parser.add_argument('--start', type=int, default=1)
+    parser.add_argument('--end', type=int, default=2)
+    parser.add_argument('--K', type=int, default=50)
+    parser.add_argument('--num_runs', type=int, default=100)
+    parser.add_argument('--num_instance', type=int, default=10)
+    parser.add_argument('--pop_size', type=int, default=10)
+    parser.add_argument('--iteration_algo', type=int, default=200)
+    parser.add_argument('--algo_type', type=str, default='CMAES')
     parser.add_argument('--batch_size', type=int, default=64)
     parser.add_argument('--scale', type=float, default=1.0)
     parser.add_argument('--embed_dim', type=int, default=256)
@@ -495,7 +553,7 @@ if __name__ == '__main__':
     parser.add_argument('--learning_rate', type=float, default=1e-4)
     parser.add_argument('--weight_decay', type=float, default=1e-4)
     parser.add_argument('--warmup_steps', type=int, default=5000)
-    parser.add_argument('--max_iters', type=int, default=6)
+    parser.add_argument('--max_iters', type=int, default=5)
     parser.add_argument('--num_steps_per_iter', type=int, default=5000)
     parser.add_argument('--device', type=str, default='cuda:0')
     args = parser.parse_args()

@@ -99,8 +99,8 @@ class DecisionTransformer(TrajectoryModel):
 
         # Compute mean over sequence length for states and rewards
         # inx = random.randint(0, 98)
-        x_states = x_states[:, :1, :]  # Shape: (batch_size, 1, hidden_size)
-        x_returns = x_returns[:, :1, :]  # Shape: (batch_size, 1, hidden_size)
+        x_states = x_states[:, :, :]  # Shape: (batch_size, 1, hidden_size)
+        x_returns = x_returns[:, :, :]  # Shape: (batch_size, 1, hidden_size)
 
         # Predict next state and return
         state_preds = self.predict_state(x_states)

@@ -355,3 +355,419 @@ time/total: 4065.3372752666473
 time/evaluation: 95.51359987258911
 training/train_loss_mean: 0.1477537213965338
 training/train_loss_std: 0.04294723158876766
+
+
+================================================================================
+Epoch 0
+training/eval_loss_mean: 5.97940915966034
+training/eval_loss_std: 0.2290110129527596
+Testing/test_loss_mean: 5.575971084482529
+Testing/test_loss_std: 0.2129810522955873
+time/total: 313.5911021232605
+time/evaluation: 110.72492933273315
+training/train_loss_mean: 5.97940915966034
+training/train_loss_std: 0.2290110129527596
+================================================================================
+Epoch 1
+time/training: 774.8383889198303
+Testing/test_loss_mean: 0.0342727562731361
+Testing/test_loss_std: 0.01076801931613617
+time/total: 1209.6461009979248
+time/evaluation: 120.86451768875122
+training/train_loss_mean: 0.9465102143293868
+training/train_loss_std: 1.8244063599781841
+================================================================================
+Epoch 2
+time/training: 852.8755490779877
+Testing/test_loss_mean: 0.01901072107584161
+Testing/test_loss_std: 0.01044072223345484
+time/total: 2178.221843957901
+time/evaluation: 115.28973340988159
+training/train_loss_mean: 0.016691951655161876
+training/train_loss_std: 0.01537589333124428
+================================================================================
+Epoch 3
+time/training: 745.4053556919098
+Testing/test_loss_mean: 0.014924980861876897
+Testing/test_loss_std: 0.00990881502634232
+time/total: 3038.660660505295
+time/evaluation: 114.69086599349976
+training/train_loss_mean: 0.010577308604493737
+training/train_loss_std: 0.016292421244035852
+================================================================================
+Epoch 4
+time/training: 802.6619896888733
+Testing/test_loss_mean: 0.014908890272266564
+Testing/test_loss_std: 0.017360905539955267
+time/total: 3957.017450094223
+time/evaluation: 115.33726239204407
+training/train_loss_mean: 0.009324055604171008
+training/train_loss_std: 0.01678017747874258
+================================================================================
+Epoch 0
+training/eval_loss_mean: nan
+training/eval_loss_std: nan
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 0.0021238327026367188
+time/evaluation: 0.000997304916381836
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 1
+time/training: 0.0010001659393310547
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 1.9759109020233154
+time/evaluation: 0.000997304916381836
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 2
+time/training: 0.0
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 2.13289475440979
+time/evaluation: 0.0019969940185546875
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 3
+time/training: 0.0
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 2.3133819103240967
+time/evaluation: 0.002077341079711914
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 4
+time/training: 0.0010063648223876953
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 2.475947380065918
+time/evaluation: 0.0009889602661132812
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 5
+time/training: 0.0009975433349609375
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 2.6726934909820557
+time/evaluation: 0.0009968280792236328
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 0
+training/eval_loss_mean: nan
+training/eval_loss_std: nan
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 0.013023853302001953
+time/evaluation: 0.0009970664978027344
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 1
+time/training: 0.0009970664978027344
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 0.20260095596313477
+time/evaluation: 0.0009980201721191406
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 2
+time/training: 0.0
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 0.39801836013793945
+time/evaluation: 0.0019953250885009766
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 3
+time/training: 0.0
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 0.5904209613800049
+time/evaluation: 0.001993894577026367
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 4
+time/training: 0.0
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 0.7802069187164307
+time/evaluation: 0.0019872188568115234
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 5
+time/training: 0.0
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 0.9739840030670166
+time/evaluation: 0.0019941329956054688
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 0
+training/eval_loss_mean: nan
+training/eval_loss_std: nan
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 0.013962984085083008
+time/evaluation: 0.0019943714141845703
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 1
+time/training: 0.0009975433349609375
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 0.20656919479370117
+time/evaluation: 0.0020613670349121094
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 2
+time/training: 0.000997304916381836
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 0.3976008892059326
+time/evaluation: 0.00106048583984375
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 3
+time/training: 0.00103759765625
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 0.5981369018554688
+time/evaluation: 0.0019943714141845703
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 4
+time/training: 0.0
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 0.8057811260223389
+time/evaluation: 0.001994609832763672
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 5
+time/training: 0.0
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 1.013157844543457
+time/evaluation: 0.0019948482513427734
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 0
+training/eval_loss_mean: nan
+training/eval_loss_std: nan
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 0.04686784744262695
+time/evaluation: 0.0
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 1
+time/training: 0.0
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 1.9849302768707275
+time/evaluation: 0.015617132186889648
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 2
+time/training: 0.0
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 2.2059438228607178
+time/evaluation: 0.015621423721313477
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 3
+time/training: 0.0
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 2.4407193660736084
+time/evaluation: 0.0
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 4
+time/training: 0.0
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 2.690661907196045
+time/evaluation: 0.015620946884155273
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 5
+time/training: 0.0
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 2.9406161308288574
+time/evaluation: 0.015628337860107422
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 0
+training/eval_loss_mean: nan
+training/eval_loss_std: nan
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 0.015620231628417969
+time/evaluation: 0.015620231628417969
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 1
+time/training: 0.0
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 0.26630258560180664
+time/evaluation: 0.015622615814208984
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 2
+time/training: 0.015620708465576172
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 0.500622034072876
+time/evaluation: 0.0
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 3
+time/training: 0.0
+Testing/test_loss_mean: 0
+Testing/test_loss_std: 0
+time/total: 0.7505636215209961
+time/evaluation: 0.015621185302734375
+training/train_loss_mean: nan
+training/train_loss_std: nan
+================================================================================
+Epoch 0
+training/eval_loss_mean: 5.755339948754561
+training/eval_loss_std: 0.26224641063945753
+Testing/test_loss_mean: 5.676535430707429
+Testing/test_loss_std: 0.1820125590386084
+time/total: 2.9666354656219482
+time/evaluation: 0.4969613552093506
+training/train_loss_mean: 5.755339948754561
+training/train_loss_std: 0.26224641063945753
+================================================================================
+Epoch 1
+time/training: 5.249544143676758
+Testing/test_loss_mean: 5.03907565066689
+Testing/test_loss_std: 0.16075091636429215
+time/total: 8.965368032455444
+time/evaluation: 0.47074198722839355
+training/train_loss_mean: 5.5636205735959505
+training/train_loss_std: 0.3327906248329089
+================================================================================
+Epoch 2
+time/training: 5.217397212982178
+Testing/test_loss_mean: 3.461664601376182
+Testing/test_loss_std: 0.10623680271206146
+time/total: 14.918025732040405
+time/evaluation: 0.4785029888153076
+training/train_loss_mean: 4.454039727386675
+training/train_loss_std: 0.5107106972508925
+================================================================================
+Epoch 0
+training/eval_loss_mean: 5.884922001894605
+training/eval_loss_std: 0.20709598715099067
+Testing/test_loss_mean: 6.146658521985251
+Testing/test_loss_std: 0.1855670577090901
+time/total: 90.41959571838379
+time/evaluation: 19.37793254852295
+training/train_loss_mean: 5.884922001894605
+training/train_loss_std: 0.20709598715099067
+================================================================================
+Epoch 1
+time/training: 246.36939406394958
+Testing/test_loss_mean: 0.008593091925990486
+Testing/test_loss_std: 0.0016565724563763718
+time/total: 363.1035339832306
+time/evaluation: 24.017672061920166
+training/train_loss_mean: 0.9033851464199295
+training/train_loss_std: 1.730695407211303
+================================================================================
+Epoch 2
+time/training: 1453.0450375080109
+Testing/test_loss_mean: 0.004961882844301207
+Testing/test_loss_std: 0.0007457273314280184
+time/total: 2355.792379617691
+time/evaluation: 539.2333691120148
+training/train_loss_mean: 0.008482058007467874
+training/train_loss_std: 0.0024766884019381263
+================================================================================
+Epoch 0
+training/eval_loss_mean: 5.74859229698423
+training/eval_loss_std: 0.1890914136440559
+Testing/test_loss_mean: 5.9980878784542995
+Testing/test_loss_std: 0.18945472052989834
+time/total: 89.56984233856201
+time/evaluation: 18.71136784553528
+training/train_loss_mean: 5.74859229698423
+training/train_loss_std: 0.1890914136440559
+================================================================================
+Epoch 1
+time/training: 241.23157334327698
+Testing/test_loss_mean: 0.008340370842802619
+Testing/test_loss_std: 0.0015639381715016022
+time/total: 354.98687624931335
+time/evaluation: 23.615941047668457
+training/train_loss_mean: 0.8936728953447328
+training/train_loss_std: 1.700540335769205
+================================================================================
+Epoch 2
+time/training: 285.7600927352905
+Testing/test_loss_mean: 0.0048729324085076174
+Testing/test_loss_std: 0.000727623768389933
+time/total: 668.7106838226318
+time/evaluation: 25.519532680511475
+training/train_loss_mean: 0.00852361854819637
+training/train_loss_std: 0.002476113224873821
+================================================================================
+Epoch 3
+time/training: 297.2363848686218
+Testing/test_loss_mean: 0.004352847131205693
+Testing/test_loss_std: 0.0006053133569784243
+time/total: 993.6309759616852
+time/evaluation: 27.279898405075073
+training/train_loss_mean: 0.003916697478214819
+training/train_loss_std: 0.001255540555132437
+================================================================================
+Epoch 4
+time/training: 312.8626456260681
+Testing/test_loss_mean: 0.0036925970650618038
+Testing/test_loss_std: 0.0006181704372127567
+time/total: 1336.0313675403595
+time/evaluation: 29.081971883773804
+training/train_loss_mean: 0.0024368561362986423
+training/train_loss_std: 0.0008586809402184295
+================================================================================
+Epoch 5
+time/training: 328.3655822277069
+Testing/test_loss_mean: 0.003280293410791764
+Testing/test_loss_std: 0.0006173505597572002
+time/total: 1692.576631784439
+time/evaluation: 27.816643953323364
+training/train_loss_mean: 0.0019364661771232902
+training/train_loss_std: 0.0007405234884277813

@@ -4,23 +4,22 @@ import os
 import matplotlib
 import numpy as np
 import torch
-
-matplotlib.use('TkAgg')
-import matplotlib.pyplot as plt
 import time
 
 from tqdm import tqdm
 
 from decision_transformer.evaluation.evaluate_episodes import evaluate_model_with_accuracy
 
+matplotlib.use('TkAgg')
+import matplotlib.pyplot as plt
+
 
 class Trainer:
 
-    def __init__(self, model, optimizer, batch_size, loss_fn, scheduler=None, eval_fns=None):
+    def __init__(self, model, optimizer, batch_size, scheduler=None, eval_fns=None):
         self.model = model
         self.optimizer = optimizer
         self.batch_size = batch_size
-        self.loss_fn = loss_fn
         self.scheduler = scheduler
         self.eval_fns = [evaluate_model_with_accuracy] if eval_fns is None else eval_fns
         self.diagnostics = dict()
@@ -29,11 +28,18 @@ class Trainer:
 
         self.start_time = time.time()
 
-    def train_iteration(self, num_steps, max_iters, dataset, batch_size, prog_dir, run, iter_num=0, print_logs=True, device='cuda'):
+    def train_iteration(self, variant, dataset, proj_dir, problem, save_dir, iter_num=0, print_logs=True,
+                        device='cuda'):
         train_losses = []
         logs = dict()
         start_index = 0
         train_start = time.time()
+        batch_size = variant['batch_size']
+        K = variant['K']
+        iteration_algo = variant['iteration_algo']
+        max_iters = variant['max_iters']
+        algorithm = variant['algo_type']
+        # if os.path.exists(f'{save_dir}/model_iteration_{max_iters}.pth'):
         if iter_num == 0:
             print("Evaluating the model on training set before training...")
             self.model.eval()  # Set model to evaluation mode
@@ -41,7 +47,7 @@ class Trainer:
                 for _ in tqdm(range(int(len(dataset) // batch_size)), desc=f"Evaluating Initial Loss"):
                     if start_index + batch_size >= len(dataset):
                         start_index = 0
-                    train_loss = self.train_step(iter_num, self.batch_size, start_index=start_index,
+                    train_loss = self.train_step(K, iteration_algo, iter_num, self.batch_size, start_index=start_index,
                                                  dataset=dataset)  # Call train_step to calculate loss without training
                     train_losses.append(train_loss)
                     start_index += batch_size
@@ -49,8 +55,9 @@ class Trainer:
             logs['training/eval_loss_std'] = np.std(train_losses)
 
             eval_start = time.time()
-            test_mean, test_std = evaluate_model_with_accuracy(model=self.model, device=device, num_steps=num_steps,
-                                                               batch_size=self.batch_size, proj_dir=prog_dir, run=run)
+            test_mean, test_std = evaluate_model_with_accuracy(K, iteration_algo=iteration_algo, model=self.model,
+                                                               device=device, batch_size=self.batch_size,
+                                                               proj_dir=proj_dir, algorithm=algorithm, problem=problem)
             logs[f'Testing/test_loss_mean'] = test_mean
             logs[f'Testing/test_loss_std'] = test_std
             # Save evaluation results for plotting
@@ -59,7 +66,7 @@ class Trainer:
             self.model.train()
             # Add tqdm for progress bar
             for _ in tqdm(range(int(len(dataset) // batch_size)), desc=f"Training Iteration {iter_num}/{max_iters}"):
-                train_loss = self.train_step(iter_num, self.batch_size, start_index=start_index,
+                train_loss = self.train_step(K, iteration_algo, iter_num, self.batch_size, start_index=start_index,
                                              dataset=dataset)
                 if start_index + batch_size >= len(dataset):
                     start_index = 0
@@ -74,8 +81,9 @@ class Trainer:
             # if iter_num == max_iters:
             self.model.eval()
             for eval_func in self.eval_fns:
-                test_mean, test_std = eval_func(model=self.model, device=device, num_steps=num_steps,
-                                                batch_size=self.batch_size , proj_dir= prog_dir, run=run)
+                test_mean, test_std = eval_func(K, iteration_algo=iteration_algo, model=self.model, device=device,
+                                                batch_size=self.batch_size, proj_dir=proj_dir, algorithm=algorithm,
+                                                problem=problem)
                 logs[f'Testing/test_loss_mean'] = test_mean
                 logs[f'Testing/test_loss_std'] = test_std
                 # Save evaluation results for plotting
@@ -91,7 +99,7 @@ class Trainer:
 
         for k in self.diagnostics:
             logs[k] = self.diagnostics[k]
-        with open(f"{prog_dir}/logs.txt", "a") as log_file:
+        with open(f"{save_dir}/logs.txt", "a") as log_file:
             if print_logs:
                 print('=' * 80)
                 log_file.write('=' * 80 + '\n')
@@ -106,7 +114,7 @@ class Trainer:
         else:
             return True
 
-    def train_step(self, iter_num, batch_size, start_index, dataset):
+    def train_step(self, K, iteration_algo, iter_num, batch_size, start_index, dataset):
         states, rewards, returns, timesteps, attention_mask = self.get_batch(self.batch_size)
         state_target, reward_target = torch.clone(states), torch.clone(rewards)
 
