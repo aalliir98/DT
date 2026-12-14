@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>نتایج جایگزینی بهینه‌سازها</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f5f0;color:#142c39;margin:0;font:16px/1.95 Tahoma,sans-serif}
+main{max-width:980px;margin:auto;padding:5vw 4vw}h1{font-size:clamp(23px,4vw,36px);line-height:1.55;margin:.4em 0}
+header{border-top:5px solid #177668;padding-top:1em}small{color:#48616b}p{max-width:75ch}
+section{margin:2em 0;background:white;padding:3%;border:1px solid #d5ded8;border-radius:12px}
+select{font:inherit;background:#f8faf8;border:1px solid #aebfb7;color:inherit;padding:.45em;border-radius:6px;max-width:100%}
+label{display:block;font-size:.85em;margin-bottom:1em}select{display:block;width:100%}
+.controls{display:grid;grid-template-columns:3fr 1fr;gap:12px}
+.bar{display:flex;height:22px;border-radius:4px;overflow:hidden;background:#eee}.w{background:#107865}.t{background:#d3d9d4}.l{background:#cd6046}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:10px 4px;text-align:right;border-bottom:1px solid #e6ebe7}
+td:nth-child(2){width:43%}td:first-child{font:bold 14px Arial,sans-serif}
+#summary{font-size:1.15em;color:#075d51;font-weight:bold}footer{font-size:14px;color:#425962}
+@media(max-width:620px){.controls{display:block}td:nth-child(2){width:26%}table{font-size:13px}select{font-size:12px}}
+</style>
+<main>
+<header><small>پژوهش بهینه‌سازی جعبه‌سیاه · BBOB · ده بُعد</small>
+<h1>بعد از نسل پنجاهم، کدام روش جواب بهتری پیدا کرد؟</h1>
+<p>هر دو روش از بهترین جواب در ۵۰۰ ارزیابی اول شروع می‌کنند. در هر اجرا، روشی که در پایان به مقدار بهینه نزدیک‌تر شده برنده است.</p></header>
+<section>
+<div class="controls"><label>مقایسه<select id="mode"></select></label>
+<label>تابع آزمون<select id="fid"><option value="0">همهٔ توابع</option></select></label></div>
+<p id="summary"></p>
+<table><thead><tr><th>مبدأ</th><th>سهم نتایج</th><th>برد</th><th>تساوی</th><th>باخت</th></tr></thead><tbody id="rows"></tbody></table>
+<small>سبز یعنی روش اول بهتر بوده، خاکستری یعنی تساوی و نارنجی یعنی روش دوم بهتر بوده. اختلاف حداکثر ۱۰⁻⁸ تساوی است.</small>
+</section>
+<h2>برداشت از آزمایش</h2>
+<p>مدل بازخوردی در هر گام با ارزیابی نقطهٔ پیشنهادی، فهرست بهترین نقاط را به‌روز می‌کند. در تقلید مستقیم، مدل کل مسیر را پیشاپیش می‌سازد. در روش ترکیبی، مدل فقط مرکز پیشنهادی اول را تعیین می‌کند و ادامهٔ کار بر عهدهٔ جست‌وجوی محلی است.</p>
+<footer>هر تابع برای هر الگوریتم روی دو نمونهٔ آزمون و ۱۰۰ اجرا به‌ازای هر نمونه بررسی شده است. داده‌های CMA-ES فقط توابع ۱ تا ۱۲ را پوشش می‌دهند. آزمایش سقف ۵۰۰ ارزیابی در صورت توقف پیشرفت می‌تواند زودتر تمام شود. معیار هزینه تعداد فراخوانی تابع هدف است.</footer>
+</main>
+<script>
+const data=/*DATA*/[],n=x=>x.toLocaleString('fa-IR'),el=id=>document.getElementById(id);
+data.forEach(([title],i)=>el('mode').add(new Option(title,i)));
+for(let i=1;i<=24;i++)el('fid').add(new Option('F'+i,i));
+function draw(){
+ const groups={},f=+el('fid').value,total=[0,0,0];
+ for(const [a,id,...v] of data[+el('mode').value][1]){
+  if(f&&f!==id)continue;
+  groups[a]??=[0,0,0];v.forEach((x,i)=>{groups[a][i]+=x;total[i]+=x});
+ }
+ const sum=v=>v.reduce((a,b)=>a+b,0);
+ el('summary').textContent='روش اول در '+n(total[0])+' اجرا از '+n(sum(total))+' اجرا بهتر بود.';
+ el('rows').replaceChildren();
+ for(const [a,v] of Object.entries(groups)){
+  const r=el('rows').insertRow();r.insertCell().textContent=a;
+  const b=document.createElement('div');b.className='bar';r.insertCell().append(b);
+  v.forEach((x,i)=>{let s=document.createElement('span');s.className='wtl'[i];s.style.width=x*100/sum(v)+'%';b.append(s);r.insertCell().textContent=n(x)});
+ }
+}
+el('mode').onchange=el('fid').onchange=draw;draw();
+</script></html>
