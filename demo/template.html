@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>آزمایشگاه ترنسفورمر | پیش‌بینی مسیر و جست‌وجو</title>
+<style>
+:root{--ink:#132d38;--muted:#54707a;--hair:#dbe4e4;--sea:#006c61;--foam:#e4f4ef;--dark:#102a38;--a:#53dfbe;--b:#ffac6a;--c:#b9a2ff;--d:#7bc9ff}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f3f6f5;font:16px/1.72 Vazir,Tahoma,sans-serif}
+button,a,select,input{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button,a{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:none;border:0;text-decoration:none;padding:6px 10px;white-space:nowrap}
+button:disabled{opacity:.42;cursor:default}
+button:hover:not(:disabled),a:hover{background:#e5efec}
+button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #e78d43;outline-offset:3px}
+svg{display:block;flex-shrink:0}button,a,select{border-radius:8px}
+.wrap{width:min(1360px,95vw);margin:auto}
+#boot{margin:24px auto;padding:24px;max-width:980px}
+#boot p{margin:12px 0}
+#boot svg{width:100%;height:auto;border-radius:12px}
+#boot:not([hidden]) ~ main{display:none}
+#boot a{color:var(--sea);text-decoration:underline}
+header{background:#fff;border-bottom:1px solid var(--hair)}
+.line,header .wrap,nav,.tools,.playback,.range,.between,.legend,.note,.chartTop{display:flex;align-items:center;gap:12px}
+.between,header .wrap,.chartTop{justify-content:space-between}
+header .wrap{min-height:66px}
+header .line{gap:6px}header button,header a{font-size:14px;color:#425e68}
+h1,h2,h3,p{margin:0}h1{font-size:21px;margin-right:6px}h2{font-size:clamp(20px,1.8vw,26px);line-height:1.55}h3{font-size:17px}
+.logo{background:var(--dark);padding:7px;border-radius:11px}
+nav{gap:6px;margin:17px 0 12px;flex-wrap:wrap}
+nav button{font-weight:bold;flex:1;padding:10px 12px;border:1px solid transparent;color:#48616b}
+nav button[aria-pressed=true]{background:var(--sea);color:white;box-shadow:0 3px 8px #06382918}
+nav button[aria-pressed=true]:hover{background:#005e55}
+.num{font:600 14px/23px Tahoma;width:24px;border-radius:7px;background:#dfe9e6;color:#415c64}
+[aria-pressed=true] .num{background:#ffffff32;color:white}
+.tools{flex-wrap:wrap;gap:9px 16px;margin-bottom:16px;font-size:14px}
+label{color:var(--muted);display:flex;align-items:center;gap:8px}
+select{background:white;border:1px solid #ccd9d8;padding:5px 9px;color:var(--ink);height:37px}
+#algo,#func{direction:ltr;font-family:Arial,sans-serif;font-weight:600}
+#sample{margin-inline-start:auto;color:var(--muted);font-size:13px}
+.stage{display:grid;grid-template-columns: minmax(325px,30fr) minmax(0,70fr);gap:16px;align-items:stretch}
+.card,dialog{background:white;border:1px solid var(--hair);box-shadow:0 4px 14px #132d3805;border-radius:18px}
+aside{padding:clamp(16px,1.55vw,24px);display:flex;flex-direction:column;gap:11px}
+aside p{color:#405e68;font-size:15px;line-height:1.83}
+aside .eyebrow{font-size:13px;color:var(--sea);font-weight:bold;display:flex;align-items:center;gap:8px}
+.eyebrow:before{content:"";width:20px;height:3px;border-radius:2px;background:#13a589}
+.dark{color:white;background:var(--dark);border-radius:18px;padding:18px 22px 14px;min-width:0;display:flex;flex-direction:column;direction:rtl}
+.chartTop{flex-wrap:wrap;gap:8px 12px}
+.chartTop .line{gap:7px;flex-wrap:wrap}
+.dark button,.dark select{font-size:13px;background:#ffffff0b;color:#e3eff4;border:1px solid #ffffff38;padding:4px 10px;height:33px}
+.dark option{color:#153542;background:white}
+.dark button:hover:not(:disabled),.dark button[aria-pressed=true]{color:white;background:#325364}
+.legend{gap:8px 18px;font-size:13px;flex-wrap:wrap;margin-top:8px;color:#d0dfE5}
+.key{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.key b{font-variant-numeric:tabular-nums;color:white}
+.dot{width:9px;height:9px;display:inline-block;border-radius:50%;background:var(--color);flex-shrink:0}
+.diamond{border-radius:1px;transform:rotate(45deg)}
+#graph{position:relative;flex:1;min-height:clamp(258px,38vh,465px);margin-top:5px;direction:ltr}
+#graph svg{width:100%;height:100%;position:absolute;inset:0;overflow:visible}
+#graph text{font:12px Vazir,Tahoma,sans-serif;font-variant-numeric:tabular-nums}
+#graph [data-point]{cursor:pointer}
+#graph [data-point]:hover{stroke:#fff;stroke-width:3}
+#tip{position:absolute;background:white;color:var(--ink);border-radius:8px;padding:7px 12px;font-size:13px;box-shadow:0 2px 18px #0003;pointer-events:none;direction:rtl;z-index:2;max-width:230px}
+.metrics{display:flex;gap:8px;padding-top:11px;border-top:1px solid #ffffff28;font-size:13px;color:#c5d6dd}
+.metrics>div{flex:1;text-align:center;min-width:0}
+.metrics>div+div{border-right:1px solid #ffffff26}
+.metrics b{display:block;color:white;direction:ltr;font-size:clamp(18px,1.7vw,23px);line-height:1.45;font-variant-numeric:tabular-nums}
+.flow{border-top:1px solid var(--hair);padding-top:12px;margin-top:3px}
+.small,.tokensKey{font-size:13px;color:var(--muted)}
+.tokens{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;direction:ltr;margin:10px 0}
+.tokens i{background:#e6eceb;height:9px;border-radius:2px}
+.tokens .truth{background:#13a085}.tokens .pred{background:#eb883b}.tokens .target{background:#fff;outline:2px solid #bd5b10;outline-offset:-1px}
+.tokens .dropped{background:#bac8cb}
+.tokensKey{display:flex;flex-wrap:wrap;gap:5px 13px}
+.note{padding:12px 14px;background:var(--foam);font-size:14px;color:#14584f;border-radius:11px;margin-top:auto;align-items:flex-start;line-height:1.8}
+.note.orange{background:#fff1e6;color:#965014}
+.note svg{margin-top:3px}
+.rank{direction:ltr;display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:8px 0}
+.rank button{border:1px solid #b2ded3;background:#f1faf7;color:#125a52;display:block;font:600 14px Arial;padding:6px 1px}
+.rank button small{display:block;font:11px/1.4 Consolas,monospace;color:#53716c;margin-top:4px}
+.rank button[aria-pressed=true]{outline:2px solid var(--sea)}
+.rank button:first-child{background:#fdf4d7;border-color:#efcf71;color:#82590c}
+.comp{font-size:14px;display:grid;gap:10px}
+.comp button{display:block;width:100%;text-align:right;padding:8px 0}
+.comp span{display:flex;justify-content:space-between}
+.comp i{display:block;border-radius:3px;height:6px;margin-top:6px;background:var(--color);min-width:1px}
+.player{margin-top:15px;padding:14px 20px;display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+.playback{gap:6px;direction:ltr}
+.playback button{padding:9px}
+.playback .play,.playback .play:hover:not(:disabled){background:var(--sea);color:white;width:44px;height:44px;border-radius:50%}
+.playback .play:hover:not(:disabled){background:#00584f}
+#clock{font-weight:bold;min-width:115px;font-variant-numeric:tabular-nums}
+.range{flex:1;min-width:170px;direction:ltr;color:var(--muted);font-size:14px;gap:10px}
+input[type=range]{width:100%;height:6px;border-radius:10px;appearance:none;background:linear-gradient(to right,var(--sea) var(--progress),#dce6e4 var(--progress));margin:12px 0;accent-color:var(--sea)}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:17px;height:17px;border-radius:50%;background:var(--sea);border:2px solid white;box-shadow:0 0 0 1px var(--sea)}
+footer{color:var(--muted);font-size:13px;padding:12px 4px 16px;display:flex;justify-content:space-between;gap:12px;align-items:center}
+kbd{font:12px Arial;background:white;border:1px solid #c9d6d5;border-radius:4px;padding:2px 6px}
+dialog{max-width:min(660px,94%);padding:22px 26px;color:var(--ink);max-height:88dvh}
+dialog::backdrop{background:#09293299}
+dialog p{margin:8px 0 14px;font-size:15px;color:#405e68}dialog h3{margin-top:15px;color:var(--sea)}
+[hidden]{display:none!important}
+@media(min-width:950px) and (max-height:790px){
+ header .wrap{min-height:55px}nav{margin:7px 0}nav button{padding:6px}
+ .tools{margin-bottom:10px}aside{gap:7px;padding:15px}aside p{font-size:14px}.tokens i{height:7px}
+ .player{margin-top:10px;padding-block:9px}.dark{padding:14px 18px 10px}.note{padding:8px 11px}.flow{padding-top:8px}
+ footer{padding-top:7px}#graph{min-height:235px}
+}
+@media(max-width:1020px){
+ nav{gap:4px}nav button{font-size:14px;padding-inline:5px}.tools{gap:8px 12px}#sample{display:none}
+ .player{gap:10px}.stage{gap:10px}.dark{padding:14px}.chartTop h3{font-size:15px}
+}
+@media(max-width:880px){
+ .stage{grid-template-columns:minmax(0,1fr)}aside{grid-row:2}.wrap{width:94%}
+ #graph{min-height:300px}nav button{flex:auto}nav{margin-top:9px}
+ .player{position:sticky;bottom:4px;z-index:3;box-shadow:0 3px 25px #132d3818;padding:8px 11px}
+ footer>span:last-child{display:none}.range{min-width:135px}.tokens{grid-template-columns:repeat(25,1fr)}
+ h1{font-size:17px}header .wrap{min-height:54px}.opt{display:none}
+}
+@media(max-width:600px){
+ .line{gap:5px}header a,header button{padding:7px}header .line{gap:1px}h1{font-size:15px}
+ nav{display:grid;grid-template-columns:repeat(6,1fr);margin:7px 0}nav button{grid-column:span 2;font-size:13px;padding:5px 1px;gap:3px}nav button:nth-child(n+4){grid-column:span 3}
+ .num{width:19px;font-size:12px}.tools{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:9px}
+ .tools label{font-size:12px;gap:4px;justify-content:space-between}.tools select{font-size:12px;padding:3px;flex:1;height:33px;min-width:0}
+ .metrics{font-size:11px}.metrics b{font-size:16px}#graph{min-height:245px}.legend{gap:5px 10px;font-size:12px}
+ .chartTop h3{width:100%}.dark{padding:12px}.dark button,.dark select{font-size:12px;padding:3px 7px}
+ .player{display:grid;grid-template-columns:1fr auto;gap:2px 6px}.range{grid-row:1;grid-column:1/3}.playback{justify-content:start;gap:1px}.playback button{padding:6px}.playback .play{width:36px;height:36px}#clock{font-size:14px;min-width:auto}.player label{grid-column:2;grid-row:3;font-size:12px}.player select{font-size:12px;height:28px;padding:1px 5px}
+ .player label span{display:none}.playback{grid-column:1;grid-row:2/4;justify-content:center}#clock{grid-column:2;grid-row:2}
+ .tokens{grid-template-columns:repeat(10,1fr)}
+}
+</style></head>
+<body>
+<header><div class="wrap">
+<div class="line"><div class="logo"><svg width="26" height="26" viewBox="0 0 28 28" fill="none" stroke="#53dfbe" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21 9 10 16 17 25 6"/><path d="M3 14 9 4 16 11 25 20" stroke="#ffac6a" stroke-dasharray="2 5"/><circle cx="25" cy="6" r="2" fill="#53dfbe"/></svg></div><h1>آزمایشگاه ترنسفورمر</h1></div>
+<div class="line"><a href="results.html" target="_blank" rel="noopener" title="گزارش نتایج"><span data-icon="report"></span><span class="opt">نتایج پژوهش</span></a>
+<button id="help" title="راهنمای ارائه"><span data-icon="info"></span><span class="opt">راهنمای ارائه</span></button>
+<button id="full" title="تمام‌صفحه" aria-label="تمام‌صفحه" data-icon="full"></button></div></div></header>
+<section class="wrap card" id="boot" role="status">
+<h2>پیش‌نمایش تست ۲ · PSO در نسل ۶۰</h2>
+<p>اگر این پیام باقی ماند، بخش تعاملی اجرا نشده است. فایل ZIP را با <bdi>Extract All</bdi> از حالت فشرده خارج کن و فایل <bdi>demo.html</bdi> را از داخل پوشه با Chrome یا Edge باز کن. اجرای جاوااسکریپت باید در مرورگر فعال باشد.</p>
+<!--PREVIEW--><a href="../demo.html">باز کردن فایل اصلی به‌جای قالب</a><!--ENDPREVIEW-->
+<p id="issue" dir="ltr"></p>
+</section>
+<main class="wrap">
+<nav aria-label="حالت نمایش">
+<button><span class="num">۱</span>مستقیم</button>
+<button><span class="num">۲</span>بازگشتی</button>
+<button><span class="num">۳</span>تاریخچهٔ واقعی</button>
+<button><span data-icon="compare"></span>مقایسهٔ سه تست</button>
+<button><span data-icon="star"></span>EliteTransformer</button>
+</nav>
+<div class="tools">
+<label>مدل<select id="version"><option value="old">نسخهٔ مقاله</option><option value="new">نسخهٔ جدید</option></select></label>
+<label>الگوریتم<select id="algo"><option>PSO</option><option>ES</option><option>DE</option><option value="CMAES">CMA-ES</option></select></label>
+<label>تابع<select id="func"><option value="1">F1 · Sphere</option><option value="3">F3 · Rastrigin</option><option value="8">F8 · Rosenbrock</option></select></label>
+<label>نمونه<select id="inst"><option value="9">۹</option><option value="10">۱۰</option></select></label>
+<span id="sample"></span>
+</div>
+<div class="stage">
+<aside class="card" id="panel"></aside>
+<section class="dark" aria-label="نمودار تعاملی">
+<div class="chartTop"><h3 id="chartTitle"></h3><div class="line">
+<button id="focus"></button>
+<select id="axis" aria-label="نمایش نمودار"></select>
+<select id="coord" aria-label="مختصات"></select>
+</div></div>
+<div id="legend" class="legend"></div>
+<div id="graph"><svg id="svg" role="img"></svg><div id="tip" hidden></div></div>
+<div class="metrics" id="metrics"></div>
+</section>
+</div>
+<div class="player card">
+<div id="clock"></div>
+<div class="playback">
+<button id="start" data-icon="first" title="ابتدا" aria-label="ابتدا"></button>
+<button id="back" data-icon="back" title="گام قبل" aria-label="گام قبل"></button>
+<button id="play" class="play" title="پخش" aria-label="پخش"></button>
+<button id="next" data-icon="next" title="گام بعدی" aria-label="گام بعدی"></button>
+<button id="end" data-icon="last" title="انتها" aria-label="انتها"></button>
+</div>
+<div class="range"><span id="min"></span><input type="range" id="seek" aria-label="حرکت روی مسیر" step="1"><span id="max"></span></div>
+<label><span>سرعت</span><select id="speed" dir="ltr"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+</div>
+<footer><span id="caption"></span><span><kbd>Space</kbd> پخش و مکث　<kbd>←</kbd> <kbd>→</kbd> گام‌به‌گام　<kbd>1–5</kbd> تغییر حالت</span></footer>
+</main>
+<dialog id="guide"><div class="between"><h2>راهنمای ارائه</h2><button id="close" aria-label="بستن" data-icon="close"></button></div>
+<h3>۱ · پیش‌بینی مستقیم</h3>
+<p>نسل‌های ۱ تا ۵۰ را به مدل می‌دهیم. مدل با یک فراخوانی، ۵۰ نقطهٔ بعدی را می‌سازد. پخش فقط نشان می‌دهد این پیش‌بینی‌های آماده را چطور با مسیر واقعی مقایسه می‌کنیم.</p>
+<h3>۲ · پیش‌بینی بازگشتی و تاریخچهٔ واقعی</h3>
+<p>تست ۲ را تا نسل ۶۰ جلو ببر و مکث کن. حالا با کلید ۳ به همان نسل برو. در تست ۲ خروجی قبلی مدل وارد تاریخچه می‌شود. در تست ۳ بعد از هر پیش‌بینی، نقطهٔ واقعی همان نسل را وارد می‌کنیم. خانه‌های رنگی ورودی این تفاوت را نشان می‌دهند.</p>
+<p>کد قدیمی برای تست ۲ و ۳ از نسل اول شروع می‌کند و تاریخچه را بزرگ می‌کند. ورودی مدل شامل مختصات استانداردشده، شمارهٔ نسل و اختلاف مقدار بهینه با مقدار تابع است. در تست ۲ کد قدیم تابع را روی مختصات استانداردشدهٔ پیشنهادی محاسبه می‌کند. نسخهٔ جدید فقط ۵۰ نقطهٔ آخر را می‌گیرد و پنجره را یک گام جلو می‌برد.</p>
+<h3>۳ · مقایسهٔ منصفانه</h3>
+<p>در نمای مقایسه هر سه روش روی نسل‌های ۵۱ تا ۱۰۰ سنجیده می‌شوند. در همهٔ نمودارهای پیش‌بینی، MSE میانگین مربع اختلاف مختصات در ۱۰ بُعد اصلی است. این خطای یک مسیر است. جدول مقاله روی چندین مسئله، با نرمال‌سازی و مخرج‌های متفاوت محاسبه شده است.</p>
+<h3>۴ · جست‌وجو با EliteTransformer</h3>
+<p>روش جدید از ۵۰ نقطهٔ واقعی شروع می‌کند. مدل ۱۰ نقطهٔ برتر را به ترتیب کیفیت می‌بیند و با وزن‌های مثبت یا منفی از بهترین نقطه جابه‌جا می‌شود. هر پیشنهاد یک ارزیابی تابع هزینه دارد. فاصله از بهینه برابر مقدار تابع منهای مقدار بهینه است و فقط برای نمایش استفاده می‌شود.</p>
+<p>هر گام وضعیت حافظه پیش از جایگزینی و تصمیم همان گام را نشان می‌دهد. پذیرش با بهتر شدن رکورد فرق دارد. اگر پیشنهاد از بدترین نقطه بهتر باشد، آن نقطه حذف و پیشنهاد به انتهای حافظه اضافه می‌شود. ترتیب بقیه حفظ می‌شود. با انتخاب «نمونهٔ رد پیشنهاد» به گام ۲۱ از DE روی تابع سوم برو. پیشنهاد رد می‌شود و مدل قطعی با حافظهٔ یکسان همان نقطه را دوباره می‌سازد.</p>
+<p>در حافظه، خانه‌های سبز ۱۰ نقطهٔ برتر و خانهٔ نارنجی بدترین نقطه‌اند. روی یکی از ۱۰ نقطه کلیک کن تا رتبه و فاصله‌اش از بهینه را ببینی. خط سفید در نمودار دوبعدی سهم وزن‌دار آن نقطه از جابه‌جایی را نشان می‌دهد.</p>
+<h3>داده‌ها و کنترل‌ها</h3>
+<p>این دمو بازپخش آفلاین خروجی مدل‌های ذخیره‌شده برای ۲۴ مسیر مشترک آزمون است. برای هر الگوریتم، تابع و نمونه، اولین اجرای مشترک از تقسیم قدیمی انتخاب شده است. نمودار دوبعدی فقط دو مؤلفه از ده مؤلفه را نشان می‌دهد. برای دیدن مقدار دقیق روی نقطه برو. برای جابه‌جایی در نمودار زمانی کلیک کن.</p>
+<p>کلیدهای ۱ تا ۵ برای تغییر حالت، فاصله برای پخش، جهت چپ و راست برای حرکت، Home و End برای ابتدا و انتها، F برای تمام‌صفحه و ? برای راهنما هستند.</p>
+</dialog>
+<script type="application/json" id="recordings">{}</script>
+<script>
+(function(){
+'use strict';
+const boot=document.getElementById('boot');
+try{
+const recordings=JSON.parse(document.getElementById('recordings').textContent);
+if(!recordings['PSO-1-9'])return;
+boot.hidden=true;
+/*LOGIC*/
+}catch(error){
+  boot.hidden=false;
+  document.getElementById('issue').textContent=error.message;
+  throw error;
+}
+})();
+</script>
+</body></html>

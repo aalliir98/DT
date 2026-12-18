@@ -7,6 +7,7 @@ import pandas as pd
 from .report import TOL
 
 KEYS = ["algorithm", "function", "instance", "run"]
+TRAJECTORY_ERRORS = ["mse_direct", "mse_recursive", "mse_teacher"]
 MODES = [
     ("policy", "gap_original50", "مدل بازخوردی در برابر الگوریتم، ۵۰ ارزیابی"),
     ("gap_direct50", "gap_original50", "تقلید مستقیم در برابر الگوریتم، ۵۰ ارزیابی"),
@@ -17,8 +18,7 @@ MODES = [
 ]
 
 
-def aggregate():
-    data = pd.read_csv("results.csv")
+def aggregate(data):
     for path, columns in [("feedback.csv", ["policy", "average"]), ("extended.csv", ["policy500"])]:
         other = pd.read_csv(path)
         data = data.merge(other[KEYS+columns], on=KEYS, how="left", validate="one_to_one")
@@ -35,7 +35,17 @@ def aggregate():
     return results
 
 
+def trajectory_errors(data):
+    grouped = data.groupby("algorithm")[TRAJECTORY_ERRORS]
+    return {
+        "median": grouped.median().to_dict(orient="index"),
+        "mean": grouped.mean().to_dict(orient="index"),
+    }
+
+
 if __name__ == "__main__":
+    data = pd.read_csv("results.csv")
     template = Path(__file__).with_name("viewer.html").read_text(encoding="utf-8")
-    Path("results.html").write_text(template.replace("/*DATA*/[]", json.dumps(aggregate())),
-                                     encoding="utf-8")
+    page = template.replace("/*DATA*/[]", json.dumps(aggregate(data)))
+    page = page.replace("/*TRAJECTORY*/{}", json.dumps(trajectory_errors(data)))
+    Path("results.html").write_text(page, encoding="utf-8")

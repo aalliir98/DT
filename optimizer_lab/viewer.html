@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>نتایج جایگزینی بهینه‌سازها</title>
+<title>نتایج پیش‌بینی مسیر و ادامهٔ بهینه‌سازی</title>
 <style>
 *{box-sizing:border-box}body{background:#f6f5f0;color:#142c39;margin:0;font:16px/1.95 Tahoma,sans-serif}
 main{max-width:980px;margin:auto;padding:5vw 4vw}h1{font-size:clamp(23px,4vw,36px);line-height:1.55;margin:.4em 0}
@@ -13,15 +13,37 @@ label{display:block;font-size:.85em;margin-bottom:1em}select{display:block;width
 .controls{display:grid;grid-template-columns:3fr 1fr;gap:12px}
 .bar{display:flex;height:22px;border-radius:4px;overflow:hidden;background:#eee}.w{background:#107865}.t{background:#d3d9d4}.l{background:#cd6046}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:10px 4px;text-align:right;border-bottom:1px solid #e6ebe7}
-td:nth-child(2){width:43%}td:first-child{font:bold 14px Arial,sans-serif}
+.comparison td:nth-child(2){width:43%}td:first-child{font:bold 14px Arial,sans-serif}
+.trajectory table{table-layout:fixed}
+.trajectory td:not(:first-child){direction:ltr}
+.trajectory label{max-width:230px}
+.trajectory th{line-height:1.55}
+.trajectory th small{display:block;font-weight:normal}
 #summary{font-size:1.15em;color:#075d51;font-weight:bold}footer{font-size:14px;color:#425962}
-@media(max-width:620px){.controls{display:block}td:nth-child(2){width:26%}table{font-size:13px}select{font-size:12px}}
+@media(max-width:620px){.controls{display:block}.comparison td:nth-child(2){width:26%}table{font-size:13px}select{font-size:12px}}
 </style>
 <main>
 <header><small>پژوهش بهینه‌سازی جعبه‌سیاه · BBOB · ده بُعد</small>
-<h1>بعد از نسل پنجاهم، کدام روش جواب بهتری پیدا کرد؟</h1>
-<p>هر دو روش از بهترین جواب در ۵۰۰ ارزیابی اول شروع می‌کنند. در هر اجرا، روشی که در پایان به مقدار بهینه نزدیک‌تر شده برنده است.</p></header>
-<section>
+<h1>نتایج پیش‌بینی مسیر و ادامهٔ بهینه‌سازی</h1></header>
+<section class="trajectory" aria-labelledby="trajectory-heading">
+<h2 id="trajectory-heading">خطای پیش‌بینی مسیر در سه تست</h2>
+<p>در هر اجرا، خطای مربعی مختصات پیش‌بینی‌شده نسبت به مسیر واقعی، روی ۵۰ گام آینده و ۱۰ مختصات میانگین‌گیری شده است (MSE). عدد کمتر یعنی مسیر پیش‌بینی‌شده به مسیر واقعی نزدیک‌تر بوده.</p>
+<label>خلاصهٔ خطا در اجراهای آزمون
+<select id="error-stat"><option value="median">میانهٔ MSE</option><option value="mean">میانگین MSE</option></select></label>
+<table>
+<thead><tr>
+<th scope="col">الگوریتم</th>
+<th scope="col">تست ۱ · مستقیم<small>۵۰ نقطه در یک مرحله</small></th>
+<th scope="col">تست ۲ · بازگشتی<small>گام‌به‌گام با پیش‌بینی مدل</small></th>
+<th scope="col">تست ۳ · تاریخچهٔ واقعی<small>گام‌به‌گام با ورود نقطهٔ واقعی</small></th>
+</tr></thead>
+<tbody id="error-rows"></tbody>
+</table>
+<small>نتایج همهٔ توابع موجود برای هر الگوریتم تجمیع شده‌اند. پوشش داده و مقیاس مختصات می‌تواند متفاوت باشد، پس سه تست را در هر ردیف با هم مقایسه کنید.</small>
+</section>
+<section class="comparison">
+<h2>بعد از نسل پنجاهم، کدام روش جواب بهتری پیدا کرد؟</h2>
+<p>هر دو روش از بهترین جواب در ۵۰۰ ارزیابی اول شروع می‌کنند. در هر اجرا، روشی که در پایان به مقدار بهینه نزدیک‌تر شده برنده است.</p>
 <div class="controls"><label>مقایسه<select id="mode"></select></label>
 <label>تابع آزمون<select id="fid"><option value="0">همهٔ توابع</option></select></label></div>
 <p id="summary"></p>
@@ -34,6 +56,23 @@ td:nth-child(2){width:43%}td:first-child{font:bold 14px Arial,sans-serif}
 </main>
 <script>
 const data=/*DATA*/[],n=x=>x.toLocaleString('fa-IR'),el=id=>document.getElementById(id);
+const trajectory=/*TRAJECTORY*/{};
+const errorColumns=['mse_direct','mse_recursive','mse_teacher'];
+const formatMse=new Intl.NumberFormat('fa-IR',{maximumSignificantDigits:6});
+function drawErrors(){
+ const stat=el('error-stat').value;
+ const body=el('error-rows');
+ body.replaceChildren();
+ for(const [algorithm,errors] of Object.entries(trajectory[stat])){
+  const row=body.insertRow();
+  row.insertCell().textContent=algorithm==='CMAES'?'CMA-ES':algorithm;
+  for(const column of errorColumns){
+   row.insertCell().textContent=formatMse.format(errors[column]);
+  }
+ }
+}
+el('error-stat').onchange=drawErrors;
+drawErrors();
 data.forEach(([title],i)=>el('mode').add(new Option(title,i)));
 for(let i=1;i<=24;i++)el('fid').add(new Option('F'+i,i));
 function draw(){
